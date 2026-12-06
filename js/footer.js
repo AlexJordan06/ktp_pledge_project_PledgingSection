@@ -224,7 +224,7 @@ function createFooter() {
           <div class="footer-col footer-col--brand">
             <h4>Kappa Theta Pi Vandy</h4>
             <div class="footer-beep">
-              <img src="/images/beep%20doodle.png" alt="Beep" class="beep-img">
+              <img src="./images/beep%20doodle.png" alt="Beep" class="beep-img">
             </div>
           </div>
         </div>

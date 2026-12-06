@@ -4,35 +4,35 @@
 
 // Navigation tree. Sub-links point at section ids on each page.
 const NAV = [
-  { href: '/about', label: 'About' },
-  { href: '/recruitment', label: 'Recruitment', sub: [
-    ['/recruitment#rush-schedule', 'Rush schedule'],
-    ['/recruitment#network', 'Our network'],
-    ['/recruitment#faq', 'FAQ'],
+  { href: './about', label: 'About' },
+  { href: './recruitment', label: 'Recruitment', sub: [
+    ['./recruitment#rush-schedule', 'Rush schedule'],
+    ['./recruitment#network', 'Our network'],
+    ['./recruitment#faq', 'FAQ'],
   ]},
-  { href: '/professional-development', label: 'Professional Development', sub: [
-    ['/professional-development#hackathons', 'Hackathons'],
-    ['/professional-development#workshops', 'Workshops'],
-    ['/professional-development#startups', 'Startups'],
-    ['/professional-development#resources', 'Resources'],
+  { href: './professional-development', label: 'Professional Development', sub: [
+    ['./professional-development#hackathons', 'Hackathons'],
+    ['./professional-development#workshops', 'Workshops'],
+    ['./professional-development#startups', 'Startups'],
+    ['./professional-development#resources', 'Resources'],
   ]},
-  { href: '/brothers', label: 'Brothers', sub: [
-    ['/brothers#actives', 'Actives'],
-    ['/brothers#eboard', 'Executive Board'],
-    ['/brothers#alumni', 'Alumni'],
+  { href: './brothers', label: 'Brothers', sub: [
+    ['./brothers#actives', 'Actives'],
+    ['./brothers#eboard', 'Executive Board'],
+    ['./brothers#alumni', 'Alumni'],
   ]},
   // Members only: shown in the menu only when someone is signed in
-  { href: '/pledging-coffee-chats', label: 'Pledging', membersOnly: true, sub: [
-    ['/pledging-coffee-chats', 'Coffee Chat Logs'],
-    ['/pledging-tasks', 'Pledge Tasks'],
-    ['/pledging-projects', 'Pledge Projects'],
-    ['/pledging-directory', 'Pledge Directory'],
-    ['/pledging-know-your-pc', 'Know Your PC Study Tool'],
-    ['/pledging-pyramid', 'Pledge Pyramid'],
+  { href: './pledging-coffee-chats', label: 'Pledging', membersOnly: true, sub: [
+    ['./pledging-coffee-chats', 'Coffee Chat Logs'],
+    ['./pledging-tasks', 'Pledge Tasks'],
+    ['./pledging-projects', 'Pledge Projects'],
+    ['./pledging-directory', 'Pledge Directory'],
+    ['./pledging-know-your-pc', 'Know Your PC Study Tool'],
+    ['./pledging-pyramid', 'Pledge Pyramid'],
   ]},
-  { href: '/brotherhood', label: 'Brotherhood' },
-  { href: '/nationals', label: 'Nationals' },
-  { href: '/contact', label: 'Contact' },
+  { href: './brotherhood', label: 'Brotherhood' },
+  { href: './nationals', label: 'Nationals' },
+  { href: './contact', label: 'Contact' },
 ];
 
 function currentPath() {
@@ -54,7 +54,7 @@ function escHtml(v) {
   return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 function memberAreaHtml(m) {
-  if (!m) return `<a href="/signin" class="site-cta site-cta--ghost">Sign in</a>`;
+  if (!m) return `<a href="./signin" class="site-cta site-cta--ghost">Sign in</a>`;
   const initials = escHtml(String(m.name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join(''));
   const photo = m.profile && /^data:image\//.test(m.profile.photo || '') ? `<img src="${m.profile.photo}" alt="">` : initials;
   return `
@@ -66,9 +66,9 @@ function memberAreaHtml(m) {
         </button>
         <div class="acct-drop" id="acctDrop" hidden>
           <div class="who"><b>${escHtml(m.name)}</b><span>${escHtml(m.role)}</span></div>
-          <a href="/pledging-coffee-chats">Pledging</a>
-          ${m.role === 'Exec' ? '<a href="/accounts">Manage accounts</a>' : ''}
-          ${m.role === 'Pledge' ? '<a href="/pledging-directory?edit=me">Edit my directory card</a>' : ''}
+          <a href="./pledging-coffee-chats">Pledging</a>
+          ${m.role === 'Exec' ? '<a href="./accounts">Manage accounts</a>' : ''}
+          ${m.role === 'Pledge' ? '<a href="./pledging-directory?edit=me">Edit my directory card</a>' : ''}
           <button type="button" id="acctSignOut">Sign out</button>
         </div>`;
 }
@@ -85,12 +85,12 @@ function createChrome() {
 
   return `
     <div class="site-bar" id="siteBar">
-      <a href="/" class="site-logo" aria-label="Kappa Theta Pi, Rho Chapter home">
+      <a href="./" class="site-logo" aria-label="Kappa Theta Pi, Rho Chapter home">
         <span class="site-letters">ΚΘΠ</span>
         <span class="site-chapter">Rho Chapter</span>
       </a>
       <div class="site-bar-right">
-        <a href="/recruitment" class="site-cta">Rush KTP</a><span id="siteMember" style="display:contents">${memberAreaHtml(member)}</span>
+        <a href="./recruitment" class="site-cta">Rush KTP</a><span id="siteMember" style="display:contents">${memberAreaHtml(member)}</span>
         <button type="button" class="site-menu-btn" id="siteMenuBtn" aria-label="Open menu" aria-expanded="false" aria-controls="siteMenu">
           <span class="site-menu-icon" aria-hidden="true"><span></span><span></span><span></span></span>
         </button>
@@ -105,15 +105,15 @@ function createChrome() {
         </div>
 
         <div class="menu-col menu-col--photos">
-          <div class="menu-head"><span>Brotherhood</span><a href="/brotherhood">View gallery <span aria-hidden="true">&#8599;</span></a></div>
+          <div class="menu-head"><span>Brotherhood</span><a href="./brotherhood">View gallery <span aria-hidden="true">&#8599;</span></a></div>
           <div class="menu-photos">
-            <a class="menu-photo" href="/brotherhood">
+            <a class="menu-photo" href="./brotherhood">
               <span class="menu-photo-label">Spring Formal &middot; April 2026</span>
               <img src="images/menu/formal.jpg" alt="Brothers at spring formal" loading="lazy">
               <span class="menu-photo-title">The chapter, off the clock.</span>
               <span class="menu-link"><span class="menu-arrow" aria-hidden="true">&#8627;</span>See the photos</span>
             </a>
-            <a class="menu-photo" href="/professional-development#hackathons">
+            <a class="menu-photo" href="./professional-development#hackathons">
               <span class="menu-photo-label">Dry Dock Hackathon &middot; May 2026</span>
               <img src="images/menu/hackathon.jpg" alt="KTP team on stage at the Dry Dock Venture Studio Hackathon" loading="lazy">
               <span class="menu-photo-title">First place, $50K, and a trip to NYC Tech Week.</span>
@@ -123,12 +123,12 @@ function createChrome() {
         </div>
 
         <div class="menu-col menu-col--rush">
-          <div class="menu-head"><span>Recruitment</span><a href="/recruitment#rush-schedule">Rush schedule <span aria-hidden="true">&#8599;</span></a></div>
+          <div class="menu-head"><span>Recruitment</span><a href="./recruitment#rush-schedule">Rush schedule <span aria-hidden="true">&#8599;</span></a></div>
           <p class="menu-blurb">We recruit at the start of every fall and spring semester. Any major, any year with three semesters left. Come to an info session, meet the brothers, and apply.</p>
-          <a class="menu-link menu-link--lg" href="/recruitment"><span class="menu-arrow" aria-hidden="true">&#8627;</span>Learn more about rush</a>
-          <a class="menu-link menu-link--lg" href="/recruitment#faq"><span class="menu-arrow" aria-hidden="true">&#8627;</span>Read the FAQ</a>
+          <a class="menu-link menu-link--lg" href="./recruitment"><span class="menu-arrow" aria-hidden="true">&#8627;</span>Learn more about rush</a>
+          <a class="menu-link menu-link--lg" href="./recruitment#faq"><span class="menu-arrow" aria-hidden="true">&#8627;</span>Read the FAQ</a>
           <div class="menu-foot">
-            <a href="/about">About KTP</a>${member ? '' : '<a href="/signin" class="menu-signin">Member sign in</a>'}
+            <a href="./about">About KTP</a>${member ? '' : '<a href="./signin" class="menu-signin">Member sign in</a>'}
             <div class="menu-social">
               <a href="https://www.instagram.com/ktpvandy" target="_blank" rel="noopener noreferrer">Instagram <span aria-hidden="true">&#8599;</span></a>
               <a href="https://www.linkedin.com/company/kappa-theta-pi-rho/" target="_blank" rel="noopener noreferrer">LinkedIn <span aria-hidden="true">&#8599;</span></a>
@@ -249,7 +249,7 @@ function enableAccountMenu() {
   document.addEventListener('click', (e) => { if (!drop.hidden && !drop.contains(e.target)) drop.hidden = true; });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') drop.hidden = true; });
   // Signing out happens on the sign-in page so the login session is ended on the server too
-  document.getElementById('acctSignOut').addEventListener('click', () => { location.href = '/signin?signout=1'; });
+  document.getElementById('acctSignOut').addEventListener('click', () => { location.href = './signin?signout=1'; });
 }
 
 if (document.readyState === 'loading') {
