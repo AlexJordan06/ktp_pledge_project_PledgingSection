@@ -89,7 +89,7 @@ function createChrome() {
         <span class="site-chapter">Rho Chapter</span>
       </a>
       <div class="site-bar-right">
-        <a href="/recruitment" class="site-cta">Rush KTP</a>${memberAreaHtml(member)}
+        <a href="/recruitment" class="site-cta">Rush KTP</a><span id="siteMember" style="display:contents">${memberAreaHtml(member)}</span>
         <button type="button" class="site-menu-btn" id="siteMenuBtn" aria-label="Open menu" aria-expanded="false" aria-controls="siteMenu">
           <span class="site-menu-icon" aria-hidden="true"><span></span><span></span><span></span></span>
         </button>
@@ -207,6 +207,20 @@ function injectHeader() {
   enableMenu();
   enableAccountMenu();
 }
+
+// Called by js/pledging.js when the signed-in member changes (sign in, name/photo/role update)
+window.ktpRefreshMemberArea = function () {
+  const area = document.getElementById('siteMember');
+  const nav = document.querySelector('#siteMenu .menu-nav');
+  if (!area || !nav) return;
+  const fresh = document.createElement('div');
+  fresh.innerHTML = createChrome();
+  area.replaceWith(fresh.querySelector('#siteMember'));
+  nav.replaceWith(fresh.querySelector('.menu-nav'));
+  const foot = document.querySelector('#siteMenu .menu-foot');
+  if (foot) foot.replaceWith(fresh.querySelector('.menu-foot'));
+  enableAccountMenu();
+};
 
 function enableAccountMenu() {
   const btn = document.getElementById('acctBtn');

@@ -71,7 +71,7 @@ const idEq = (id) => 'id=eq.' + encodeURIComponent(id);
 async function signOut() {
   if (auth) { try { await call('/auth/v1/logout', { method: 'POST' }); } catch (e) { /* already expired */ } }
   saveAuth(null);
-  try { localStorage.removeItem(MEMBER_CACHE); } catch (e) { /* ignore */ }
+  cacheMember(null);
 }
 
 /* ---------- Everything the pages show, loaded from the database ---------- */
@@ -97,8 +97,16 @@ async function loadAll() {
   const saved = +sessionStorage.getItem('ktpPyrWeek');
   const latest = Math.max(1, ...Object.keys(S.pyramid).map(Number));
   S.pyrWeek = saved >= 1 && saved <= 10 ? saved : latest;
-  const m = me();
-  try { m ? localStorage.setItem(MEMBER_CACHE, JSON.stringify({ id: m.id, name: m.name, role: m.role, status: 'approved', profile: { photo: m.profile.photo } })) : localStorage.removeItem(MEMBER_CACHE); } catch (e) { /* ignore */ }
+  cacheMember(me());
+}
+// Keep the site header (on every page) in step with who is signed in
+function cacheMember(m) {
+  try {
+    const before = localStorage.getItem(MEMBER_CACHE);
+    const after = m ? JSON.stringify({ id: m.id, name: m.name, role: m.role, status: 'approved', profile: { photo: m.profile.photo } }) : null;
+    after ? localStorage.setItem(MEMBER_CACHE, after) : localStorage.removeItem(MEMBER_CACHE);
+    if (before !== after && window.ktpRefreshMemberArea) window.ktpRefreshMemberArea();
+  } catch (e) { /* ignore */ }
 }
 const timers = {};
 function later(key, fn, ms = 600) { clearTimeout(timers[key]); timers[key] = setTimeout(() => fn().catch(e => toast(e.message)), ms); }
@@ -285,7 +293,7 @@ function viewApply() {
       if (d.access_token) { setSession(d); await signOut(); }   // approval comes first either way
       e.target.innerHTML = `<h2>Application sent</h2><div class="notice notice--ok" style="margin-top:16px">Thanks, ${esc(name)}. ${needsConfirm ? 'Check your email and click the link to confirm your address. ' : ''}The executive board will review your request. You'll be able to sign in once it's approved.</div><a class="ed-btn" href="./" style="text-align:center">Back to home</a>`;
     } catch (err) {
-      document.getElementById('applyMsg').innerHTML = `<div class="notice notice--err">${/registered|exists/i.test(err.message) ? 'An account with that email already exists.' : esc(err.message)}</div>`;
+      document.getElementById('applyMsg').innerHTML = `<div class="notice notice--err">${/registered|exists/i.test(err.message) ? 'An account with that email already exists.' : err.code === 'email_address_not_authorized' || err.code === 'over_email_send_rate_limit' ? 'Sign-ups are paused for a moment. Please try again later or let the executive board know.' : esc(err.message)}</div>`;
       btn.disabled = false;
     }
   };
