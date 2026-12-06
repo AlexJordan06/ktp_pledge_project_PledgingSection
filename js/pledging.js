@@ -12,13 +12,14 @@ const SUPABASE_URL = 'https://cyuvfgcsyblpshttniox.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_xxWjSeQbbBu9CDfK93y7rg_kfhUtUav';
 const AUTH_STORE = 'ktpAuth_v1';      // this browser's login session
 const MEMBER_CACHE = 'ktpMember_v1';  // name / role / photo for the site header (js/header.js reads it)
-const PAGE = { coffee: 'pledging-coffee-chats', tasks: 'pledging-tasks', projects: 'pledging-projects', directory: 'pledging-directory', pyramid: 'pledging-pyramid', accounts: 'accounts', signin: 'signin', apply: 'apply', home: './' };
+const PAGE = { coffee: 'pledging-coffee-chats', tasks: 'pledging-tasks', projects: 'pledging-projects', directory: 'pledging-directory', flashcards: 'pledging-know-your-pc', pyramid: 'pledging-pyramid', accounts: 'accounts', signin: 'signin', apply: 'apply', home: './' };
 const ROLES = ['Exec', 'New Member Educator', 'Brother', 'Alum', 'Pledge'];
 const SECTIONS = [
   { key: 'coffee',    title: 'Coffee Chat Logs' },
   { key: 'tasks',     title: 'Pledge Tasks' },
   { key: 'projects',  title: 'Pledge Projects' },
   { key: 'directory', title: 'Pledge Directory' },
+  { key: 'flashcards', title: 'Know Your PC Study Tool', parent: 'directory' },
   { key: 'pyramid',   title: 'Pledge Pyramid' },
 ];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -302,7 +303,6 @@ function viewApply() {
 /* ---------- Pledging shell (left sidebar + content) ---------- */
 function shell(key, inner) {
   const u = me(), sec = SECTIONS.find(s => s.key === key);
-  const editable = permSummary(u).find(r => r[0] === sec.title)[1];
   document.title = `${sec.title} | Pledging | Kappa Theta Pi`;
   return `
   <section class="pl-head"><div class="ed-wrap">
@@ -312,7 +312,7 @@ function shell(key, inner) {
   <section class="pl-body"><div class="ed-wrap"><div class="pl-grid">
     <aside class="pl-side">
       <span class="ed-kicker">Pledging</span>
-      <nav>${SECTIONS.map(s => `<a href="${PAGE[s.key]}" class="${s.key === key ? 'is-current' : ''}">${s.title}</a>`).join('')}</nav>
+      <nav>${SECTIONS.map(s => `<a href="${PAGE[s.key]}" class="${s.key === key ? 'is-current' : ''}${s.parent ? ' is-sub' : ''}">${s.parent ? '<span aria-hidden="true">↳</span>' : ''}${s.title}</a>`).join('')}</nav>
       <div class="pl-perm"><span class="ed-kicker">Your access · ${esc(u.role)}</span>
         <ul>${permSummary(u).map(([t, a]) => `<li><span>${t}</span><span class="${a === 'View' ? 'n' : 'y'}">${a}</span></li>`).join('')}</ul>
         ${isExec(u) ? `<a class="ed-link" href="${PAGE.accounts}" style="margin-top:14px">Manage accounts →</a>` : ''}
@@ -323,7 +323,7 @@ function shell(key, inner) {
 }
 function viewPledging(key, query) {
   const app = document.getElementById('pledgingApp');
-  const views = { coffee: secCoffee, tasks: secTasks, projects: secProjects, directory: secDirectory, pyramid: secPyramid };
+  const views = { coffee: secCoffee, tasks: secTasks, projects: secProjects, directory: secDirectory, flashcards: secFlashcards, pyramid: secPyramid };
   app.innerHTML = shell(key, views[key].html());
   views[key].bind(app);
   if (key === 'directory' && query.get('edit') === 'me' && isPledge(me())) { history.replaceState(null, '', PAGE.directory); editProfile(me().id); }
@@ -495,7 +495,7 @@ const secDirectory = {
     const field = (label, v) => `<dt>${label}</dt><dd class="${v ? '' : 'missing'}">${v ? esc(v) : 'Not added'}</dd>`;
     return `
     <div class="pl-sec-head"><div><h3>Meet the ${esc(className())} Pledge Class</h3></div>
-      <div class="tools">${isPledge(u) ? `<button class="btn-s" data-edit="${u.id}">Edit my card</button>` : ''}</div></div>
+      <div class="tools"><a class="btn-s btn-s--ghost" href="${PAGE.flashcards}">Know Your PC flashcards →</a>${isPledge(u) ? `<button class="btn-s" data-edit="${u.id}">Edit my card</button>` : ''}</div></div>
     <div class="dir">${ps.map(p => `<article class="person ${p.id === u.id ? 'is-mine' : ''}">
       <div class="photo">${p.profile.photo ? `<img src="${p.profile.photo}" alt="${esc(p.name)}">` : `${esc(initials(p.name))}<span class="no-photo">No photo yet</span>`}</div>
       <div class="info"><h4>${esc(p.name)}</h4><dl>
@@ -536,6 +536,77 @@ function editProfile(id) {
       closeModal(); history.replaceState(null, '', PAGE.directory); act(() => db.update('profiles', idEq(id), patch), 'Card saved'); };
   });
 }
+
+/* 04b — Know Your PC Study Tool: flashcards built from the Pledge Directory */
+const fc = { order: [], i: 0, flipped: false, front: 'name' };
+function fcDeck() {
+  const ps = pledgesList();
+  const ids = ps.map(p => p.id);
+  // keep the current order if the class hasn't changed; otherwise start in directory order
+  if (fc.order.length !== ids.length || !fc.order.every(id => ids.includes(id))) { fc.order = ids; fc.i = 0; fc.flipped = false; }
+  return fc.order.map(id => ps.find(p => p.id === id));
+}
+function fcFaces(p) {
+  const name = `<span class="fc-label">Name</span><span class="fc-name">${esc(p.name)}</span>`;
+  const info = (label, v) => `<div class="fc-row"><span class="fc-label">${label}</span><span class="fc-val${v ? '' : ' fc-missing'}">${v ? esc(v) : 'Not added yet'}</span></div>`;
+  const details = `${info('Major(s)', p.profile.majors)}${info('Hometown', p.profile.hometown)}`;
+  return fc.front === 'name' ? [name, details] : [details, name];
+}
+const secFlashcards = {
+  html() {
+    const deck = fcDeck();
+    if (!deck.length) return `<div class="pl-sec-head"><div><h3>Know Your PC</h3><p>Cards appear here once pledges are in the directory.</p></div></div>`;
+    const p = deck[fc.i], [front, back] = fcFaces(p);
+    return `
+    <div class="pl-sec-head"><div><h3>Know Your PC</h3><p>Flashcards made from the Pledge Directory. Click the card (or press space) to flip it. Use the arrow keys to move through the deck.</p></div>
+      <div class="tools"><div class="fc-mode" role="group" aria-label="Show first">
+        <button type="button" data-front="name" class="${fc.front === 'name' ? 'is-on' : ''}">Name first</button>
+        <button type="button" data-front="details" class="${fc.front === 'details' ? 'is-on' : ''}">Major &amp; hometown first</button>
+      </div></div></div>
+    <div class="fc-stage">
+      <button type="button" class="fc-card${fc.flipped ? ' is-flipped' : ''}" id="fcCard" aria-label="Flashcard ${fc.i + 1} of ${deck.length}. Click to flip.">
+        <span class="fc-inner"><span class="fc-face fc-front">${front}</span><span class="fc-face fc-back">${back}</span></span>
+      </button>
+      <div class="fc-controls">
+        <button type="button" class="btn-s btn-s--ghost" id="fcPrev" ${fc.i === 0 ? 'disabled' : ''}>← Previous</button>
+        <span class="fc-count">${fc.i + 1} / ${deck.length}</span>
+        <button type="button" class="btn-s btn-s--ghost" id="fcNext" ${fc.i === deck.length - 1 ? 'disabled' : ''}>Next →</button>
+      </div>
+      <div class="fc-controls fc-controls--small">
+        <button type="button" class="btn-s btn-s--ghost" id="fcFlip">Flip</button>
+        <button type="button" class="btn-s btn-s--ghost" id="fcShuffle">Shuffle</button>
+        <button type="button" class="btn-s btn-s--ghost" id="fcRestart">Start over</button>
+      </div>
+    </div>`;
+  },
+  bind(app) {
+    const card = app.querySelector('#fcCard'); if (!card) return;
+    const redraw = () => { const y = window.scrollY; render(); window.scrollTo(0, y); };
+    const flip = () => { fc.flipped = !fc.flipped; card.classList.toggle('is-flipped', fc.flipped); };
+    const go = (d) => { const n = fc.i + d; if (n < 0 || n >= fc.order.length) return; fc.i = n; fc.flipped = false; redraw(); };
+    card.onclick = flip;
+    app.querySelector('#fcFlip').onclick = flip;
+    app.querySelector('#fcPrev').onclick = () => go(-1);
+    app.querySelector('#fcNext').onclick = () => go(1);
+    app.querySelector('#fcShuffle').onclick = () => {
+      const a = fc.order.slice();
+      for (let k = a.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [a[k], a[j]] = [a[j], a[k]]; }
+      fc.order = a; fc.i = 0; fc.flipped = false; redraw(); toast('Deck shuffled');
+    };
+    app.querySelector('#fcRestart').onclick = () => { fc.order = pledgesList().map(p => p.id); fc.i = 0; fc.flipped = false; redraw(); };
+    app.querySelectorAll('[data-front]').forEach(b => b.onclick = () => { fc.front = b.dataset.front; fc.flipped = false; redraw(); });
+    if (!secFlashcards.keys) {
+      secFlashcards.keys = true;
+      document.addEventListener('keydown', (e) => {
+        if (PAGE_KEY !== 'flashcards' || document.getElementById('modalRoot').innerHTML || /input|textarea|select/i.test((e.target.tagName || ''))) return;
+        if (e.target.closest && e.target.closest('.kchat')) return;
+        if (e.key === 'ArrowRight') { e.preventDefault(); go(1); }
+        else if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }
+        else if (e.key === ' ' || e.key === 'Enter') { if (e.target.id === 'fcCard') return; e.preventDefault(); const c = document.getElementById('fcCard'); if (c) { fc.flipped = !fc.flipped; c.classList.toggle('is-flipped', fc.flipped); } }
+      });
+    }
+  }
+};
 
 /* 05 — Pledge pyramid */
 const TIERS = [['green', 'Green'], ['yellow', 'Yellow'], ['red', 'Red']];

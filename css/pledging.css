@@ -220,3 +220,30 @@ table.sheet { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
 .mock select, .mock button.mbtn { width: 100%; padding: 7px 8px; font: 0.8rem "Inter", sans-serif; border: 1px solid #e9d5ff; background: #faf5ff; cursor: pointer; text-align: left; }
 .mock button.mbtn:hover { background: #f3e8ff; }
 .mock p { color: #6b21a8; font-size: 0.74rem; line-height: 1.4; }
+
+/* Sidebar sub-item (Know Your PC under Pledge Directory) */
+.pl-side nav a.is-sub { padding-left: 22px; font-size: 0.9rem; }
+.pl-side nav a.is-sub span { color: var(--ed-faint); margin-right: 6px; }
+
+/* Know Your PC flashcards */
+.fc-mode { display: inline-flex; border: 1px solid var(--ed-line); background: #fff; }
+.fc-mode button { border: 0; background: none; padding: 8px 12px; font: 600 0.8rem "Inter", sans-serif; color: var(--ed-muted); cursor: pointer; }
+.fc-mode button.is-on { background: var(--ed-navy); color: #fff; }
+.fc-stage { display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 10px 0 20px; }
+.fc-card { width: min(560px, 100%); aspect-ratio: 16 / 10; border: 0; padding: 0; background: none; cursor: pointer; perspective: 1400px; font: inherit; color: inherit; }
+.fc-card:focus-visible { outline: 3px solid rgba(47,74,138,0.35); outline-offset: 6px; }
+.fc-inner { position: relative; display: block; width: 100%; height: 100%; transition: transform 0.5s cubic-bezier(.2,.7,.2,1); transform-style: preserve-3d; }
+.fc-card.is-flipped .fc-inner { transform: rotateY(180deg); }
+.fc-face { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 28px 34px; background: #fff; border: 1px solid var(--ed-line); border-top: 4px solid var(--ed-gold); box-shadow: 0 14px 34px rgba(15,23,42,0.08); backface-visibility: hidden; -webkit-backface-visibility: hidden; text-align: center; }
+.fc-back { transform: rotateY(180deg); background: var(--ed-navy); border-color: var(--ed-navy); border-top-color: var(--ed-gold); color: #fff; }
+.fc-label { display: block; font: 0.66rem var(--ed-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ed-faint); margin-bottom: 4px; }
+.fc-back .fc-label { color: rgba(255,255,255,0.6); }
+.fc-name { display: block; font-family: var(--ed-display); font-weight: 500; font-size: clamp(1.8rem, 4vw, 2.6rem); letter-spacing: -0.02em; line-height: 1.1; }
+.fc-row { display: block; }
+.fc-val { display: block; font-family: var(--ed-display); font-weight: 500; font-size: clamp(1.15rem, 2.4vw, 1.5rem); line-height: 1.25; }
+.fc-missing { opacity: 0.5; font-style: italic; }
+.fc-controls { display: flex; align-items: center; gap: 14px; }
+.fc-controls--small .btn-s { padding: 6px 12px; font-size: 0.8rem; }
+.fc-count { font: 600 0.85rem var(--ed-mono); color: var(--ed-muted); min-width: 64px; text-align: center; }
+@media (prefers-reduced-motion: reduce) { .fc-inner { transition: none; } }
+@media (max-width: 640px) { .fc-card { aspect-ratio: 4 / 3; } .fc-mode button { padding: 7px 9px; } }

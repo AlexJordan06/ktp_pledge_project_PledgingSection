@@ -27,6 +27,7 @@ const NAV = [
     ['/pledging-tasks', 'Pledge Tasks'],
     ['/pledging-projects', 'Pledge Projects'],
     ['/pledging-directory', 'Pledge Directory'],
+    ['/pledging-know-your-pc', 'Know Your PC Study Tool'],
     ['/pledging-pyramid', 'Pledge Pyramid'],
   ]},
   { href: '/brotherhood', label: 'Brotherhood' },
