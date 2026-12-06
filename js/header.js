@@ -21,6 +21,14 @@ const NAV = [
     ['/brothers#eboard', 'Executive Board'],
     ['/brothers#alumni', 'Alumni'],
   ]},
+  // Members only: shown in the menu only when someone is signed in
+  { href: '/pledging-coffee-chats', label: 'Pledging', membersOnly: true, sub: [
+    ['/pledging-coffee-chats', 'Coffee Chat Logs'],
+    ['/pledging-tasks', 'Pledge Tasks'],
+    ['/pledging-projects', 'Pledge Projects'],
+    ['/pledging-directory', 'Pledge Directory'],
+    ['/pledging-pyramid', 'Pledge Pyramid'],
+  ]},
   { href: '/brotherhood', label: 'Brotherhood' },
   { href: '/nationals', label: 'Nationals' },
   { href: '/contact', label: 'Contact' },
@@ -32,13 +40,46 @@ function currentPath() {
   return p;
 }
 
+// Signed-in member, if any. Reads the same browser store as js/pledging.js
+// (demo accounts for now; replace with the real auth session when a backend is connected).
+const MEMBER_STORE = 'ktpPledging_v1';
+function currentMember() {
+  try {
+    const s = JSON.parse(localStorage.getItem(MEMBER_STORE));
+    return (s && s.users.find((u) => u.id === s.session && u.status === 'approved')) || null;
+  } catch (e) { return null; }
+}
+function escHtml(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function memberAreaHtml(m) {
+  if (!m) return `<a href="/signin" class="site-cta site-cta--ghost">Sign in</a>`;
+  const initials = escHtml(String(m.name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join(''));
+  const photo = m.profile && /^data:image\//.test(m.profile.photo || '') ? `<img src="${m.profile.photo}" alt="">` : initials;
+  return `
+        <button type="button" class="acct-btn" id="acctBtn" aria-haspopup="true" aria-expanded="false">
+          <span class="acct-avatar">${photo}</span>
+          <span style="display:flex;flex-direction:column;line-height:1.15;text-align:left">
+            <span class="acct-name">${escHtml(m.name)}</span><span class="acct-role">${escHtml(m.role)}</span>
+          </span>
+        </button>
+        <div class="acct-drop" id="acctDrop" hidden>
+          <div class="who"><b>${escHtml(m.name)}</b><span>${escHtml(m.role)}</span></div>
+          <a href="/pledging-coffee-chats">Pledging</a>
+          ${m.role === 'Exec' ? '<a href="/accounts">Manage accounts</a>' : ''}
+          ${m.role === 'Pledge' ? '<a href="/pledging-directory?edit=me">Edit my directory card</a>' : ''}
+          <button type="button" id="acctSignOut">Sign out</button>
+        </div>`;
+}
+
 function createChrome() {
   const here = currentPath();
-  const navHtml = NAV.map((item) => {
+  const member = currentMember();
+  const navHtml = NAV.filter((item) => !item.membersOnly || member).map((item) => {
     const cur = item.href === here ? ' is-current' : '';
     const subs = (item.sub || []).map(([href, label]) =>
       `<li><a class="menu-sub" href="${href}"><span class="menu-arrow" aria-hidden="true">&#8627;</span>${label}</a></li>`).join('');
-    return `<li><a class="menu-top${cur}" href="${item.href}"${cur ? ' aria-current="page"' : ''}>${item.label}</a>${subs ? `<ul class="menu-subs">${subs}</ul>` : ''}</li>`;
+    return `<li><a class="menu-top${cur}" href="${item.href}"${cur ? ' aria-current="page"' : ''}>${item.label}${item.membersOnly ? '<span class="menu-lock">Members only</span>' : ''}</a>${subs ? `<ul class="menu-subs">${subs}</ul>` : ''}</li>`;
   }).join('');
 
   return `
@@ -48,7 +89,7 @@ function createChrome() {
         <span class="site-chapter">Rho Chapter</span>
       </a>
       <div class="site-bar-right">
-        <a href="/recruitment" class="site-cta">Rush KTP</a>
+        <a href="/recruitment" class="site-cta">Rush KTP</a>${memberAreaHtml(member)}
         <button type="button" class="site-menu-btn" id="siteMenuBtn" aria-label="Open menu" aria-expanded="false" aria-controls="siteMenu">
           <span class="site-menu-icon" aria-hidden="true"><span></span><span></span><span></span></span>
         </button>
@@ -86,7 +127,7 @@ function createChrome() {
           <a class="menu-link menu-link--lg" href="/recruitment"><span class="menu-arrow" aria-hidden="true">&#8627;</span>Learn more about rush</a>
           <a class="menu-link menu-link--lg" href="/recruitment#faq"><span class="menu-arrow" aria-hidden="true">&#8627;</span>Read the FAQ</a>
           <div class="menu-foot">
-            <a href="/about">About KTP</a>
+            <a href="/about">About KTP</a>${member ? '' : '<a href="/signin" class="menu-signin">Member sign in</a>'}
             <div class="menu-social">
               <a href="https://www.instagram.com/ktpvandy" target="_blank" rel="noopener noreferrer">Instagram <span aria-hidden="true">&#8599;</span></a>
               <a href="https://www.linkedin.com/company/kappa-theta-pi-rho/" target="_blank" rel="noopener noreferrer">LinkedIn <span aria-hidden="true">&#8599;</span></a>
@@ -164,6 +205,27 @@ function injectHeader() {
   }
   document.body.insertAdjacentHTML('afterbegin', createChrome());
   enableMenu();
+  enableAccountMenu();
+}
+
+function enableAccountMenu() {
+  const btn = document.getElementById('acctBtn');
+  const drop = document.getElementById('acctDrop');
+  if (!btn || !drop) return;
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    drop.hidden = !drop.hidden;
+    btn.setAttribute('aria-expanded', String(!drop.hidden));
+  });
+  document.addEventListener('click', (e) => { if (!drop.hidden && !drop.contains(e.target)) drop.hidden = true; });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') drop.hidden = true; });
+  document.getElementById('acctSignOut').addEventListener('click', () => {
+    try {
+      const s = JSON.parse(localStorage.getItem(MEMBER_STORE));
+      if (s) { s.session = null; localStorage.setItem(MEMBER_STORE, JSON.stringify(s)); }
+    } catch (e) { /* ignore */ }
+    location.href = '/';
+  });
 }
 
 if (document.readyState === 'loading') {

@@ -14,3 +14,9 @@ Allow: /contact
 # Disallow any admin or private areas (if any)
 Disallow: /admin/
 Disallow: /private/
+
+# Members-only pledging pages and account pages
+Disallow: /pledging
+Disallow: /signin
+Disallow: /apply
+Disallow: /accounts
