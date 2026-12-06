@@ -206,6 +206,19 @@ function injectHeader() {
   document.body.insertAdjacentHTML('afterbegin', createChrome());
   enableMenu();
   enableAccountMenu();
+  syncChat();
+}
+
+// Pledge Chat (js/chat.js): only loaded for signed-in Pledges and New Member Educators
+function syncChat() {
+  const m = currentMember();
+  const inChat = !!m && (m.role === 'Pledge' || m.role === 'New Member Educator');
+  if (window.ktpChatSync) { window.ktpChatSync(); return; }
+  if (!inChat || document.getElementById('ktpChatScript')) return;
+  const s = document.createElement('script');
+  s.id = 'ktpChatScript';
+  s.src = 'js/chat.js';
+  document.body.appendChild(s);
 }
 
 // Called by js/pledging.js when the signed-in member changes (sign in, name/photo/role update)
@@ -220,6 +233,7 @@ window.ktpRefreshMemberArea = function () {
   const foot = document.querySelector('#siteMenu .menu-foot');
   if (foot) foot.replaceWith(fresh.querySelector('.menu-foot'));
   enableAccountMenu();
+  syncChat();
 };
 
 function enableAccountMenu() {

@@ -253,3 +253,42 @@ body { overflow-x: hidden; }
 /* menu: members-only item */
 .menu-lock { font-family: var(--ed-mono, "Space Mono", monospace); font-size: 0.62rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ed-gold, #c8a951); margin-left: 12px; vertical-align: middle; }
 
+
+/* Pledge Chat (js/chat.js): bottom-right box for Pledges and New Member Educators */
+.kchat { position: fixed; right: 18px; bottom: 18px; z-index: 6200; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; font-family: "Inter", "Helvetica Neue", Arial, sans-serif; }
+.kchat-toggle { position: relative; width: 56px; height: 56px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.18); background: #0e162e; color: #fff; cursor: pointer; box-shadow: 0 10px 28px rgba(15,23,42,0.3); display: inline-flex; align-items: center; justify-content: center; transition: transform 0.15s ease, background 0.2s ease; }
+.kchat-toggle:hover { transform: translateY(-2px); background: #1b2a52; }
+.kchat-toggle svg { width: 24px; height: 24px; }
+.kchat.is-open .kchat-toggle { background: var(--ed-gold, #c8a951); color: #0e162e; }
+.kchat-dot { position: absolute; top: 10px; right: 11px; width: 11px; height: 11px; border-radius: 50%; background: #dc2626; border: 2px solid #0e162e; }
+.kchat-panel { display: none; width: 340px; height: 460px; max-height: calc(100vh - 120px); background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 18px 48px rgba(15,23,42,0.28); overflow: hidden; flex-direction: column; }
+.kchat.is-open .kchat-panel { display: flex; }
+.kchat-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px 12px 16px; background: #0e162e; color: #fff; }
+.kchat-head b { display: block; font-weight: 600; font-size: 0.98rem; }
+.kchat-head span { font-family: "Space Mono", ui-monospace, monospace; font-size: 0.6rem; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255,255,255,0.6); }
+.kchat-x { border: 0; background: none; color: #fff; font-size: 1.5rem; line-height: 1; cursor: pointer; padding: 2px 6px; opacity: 0.8; }
+.kchat-x:hover { opacity: 1; color: var(--ed-gold, #c8a951); }
+.kchat-list { flex: 1; overflow-y: auto; padding: 14px 12px; background: #f3f6fc; display: flex; flex-direction: column; gap: 10px; }
+.kchat-empty { margin: auto; color: #8c96ad; font-size: 0.88rem; text-align: center; }
+.kmsg { max-width: 82%; align-self: flex-start; }
+.kmsg.is-mine { align-self: flex-end; }
+.kmsg-meta { font-size: 0.7rem; color: #8c96ad; margin: 0 4px 3px; }
+.kmsg.is-mine .kmsg-meta { text-align: right; }
+.kmsg-meta em { font-style: normal; font-weight: 700; color: #b91c1c; font-size: 0.62rem; letter-spacing: 0.06em; margin-left: 2px; }
+.kmsg-meta button { border: 0; background: none; color: #8c96ad; cursor: pointer; font-size: 0.85rem; padding: 0 2px; }
+.kmsg-meta button:hover { color: #b91c1c; }
+.kmsg-body { padding: 8px 12px; border-radius: 14px; background: #fff; border: 1px solid #e2e8f0; color: #0f172a; font-size: 0.9rem; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+.kmsg.is-mine .kmsg-body { background: #2F4A8A; border-color: #2F4A8A; color: #fff; }
+.kmsg.is-nme .kmsg-body { background: #b91c1c; border-color: #b91c1c; color: #fff; }
+.kchat-status { font-size: 0.75rem; color: #b91c1c; padding: 0 14px; min-height: 0; }
+.kchat-status:not(:empty) { padding: 6px 14px 0; }
+.kchat-form { display: flex; gap: 8px; align-items: flex-end; padding: 10px; border-top: 1px solid #e2e8f0; background: #fff; }
+.kchat-form textarea { flex: 1; resize: none; border: 1px solid #cbd5e1; border-radius: 10px; padding: 9px 11px; font: 0.9rem "Inter", sans-serif; max-height: 110px; color: #0f172a; }
+.kchat-form textarea:focus { outline: 2px solid rgba(47,74,138,0.3); border-color: #2F4A8A; }
+.kchat-form button { border: 0; background: #2F4A8A; color: #fff; font: 600 0.85rem "Inter", sans-serif; padding: 10px 14px; border-radius: 10px; cursor: pointer; }
+.kchat-form button:disabled { opacity: 0.6; cursor: default; }
+.menu-open .kchat { display: none; }
+@media (max-width: 480px) {
+  .kchat { right: 12px; bottom: 12px; left: 12px; }
+  .kchat-panel { width: 100%; height: 70vh; }
+}
