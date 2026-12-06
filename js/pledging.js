@@ -1,104 +1,115 @@
 /* =====================================================================
-   KTP Pledging section — accounts, roles and the members-only pages.
+   KTP Pledging section: member accounts, roles and the members-only pages.
 
-   DEMO DATA LAYER: accounts and pledging data are kept in this browser
-   (localStorage) so the pages can be reviewed before a real backend
-   (e.g. Supabase) is connected. This is NOT secure login: before going
-   live, swap the store + auth functions for real ones.
+   Data and logins live in Supabase (project "ktp-pledging"). The database's
+   own rules decide what each role can read and change; this file just shows
+   the pages and sends changes. The publishable key below is meant to be
+   public — it can't do anything the database rules don't allow.
    ===================================================================== */
 (function () {
 'use strict';
-const DEMO = true; // shows the demo control panel; set false (or remove) once real accounts exist
+const SUPABASE_URL = 'https://cyuvfgcsyblpshttniox.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_xxWjSeQbbBu9CDfK93y7rg_kfhUtUav';
+const AUTH_STORE = 'ktpAuth_v1';      // this browser's login session
+const MEMBER_CACHE = 'ktpMember_v1';  // name / role / photo for the site header (js/header.js reads it)
 const PAGE = { coffee: 'pledging-coffee-chats', tasks: 'pledging-tasks', projects: 'pledging-projects', directory: 'pledging-directory', pyramid: 'pledging-pyramid', accounts: 'accounts', signin: 'signin', apply: 'apply', home: './' };
 const ROLES = ['Exec', 'New Member Educator', 'Brother', 'Alum', 'Pledge'];
 const SECTIONS = [
-  { key: 'coffee',    num: '01', title: 'Coffee Chat Logs' },
-  { key: 'tasks',     num: '02', title: 'Pledge Tasks' },
-  { key: 'projects',  num: '03', title: 'Pledge Projects' },
-  { key: 'directory', num: '04', title: 'Pledge Directory' },
-  { key: 'pyramid',   num: '05', title: 'Pledge Pyramid' },
+  { key: 'coffee',    title: 'Coffee Chat Logs' },
+  { key: 'tasks',     title: 'Pledge Tasks' },
+  { key: 'projects',  title: 'Pledge Projects' },
+  { key: 'directory', title: 'Pledge Directory' },
+  { key: 'pyramid',   title: 'Pledge Pyramid' },
 ];
-const STORE = 'ktpPledging_v1';   // demo storage key — header.js reads the same key
-const uid = () => Math.random().toString(36).slice(2, 9);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const initials = (n) => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
+const safeImg = (src) => /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(src || '') ? src : '';
 
-function seed() {
-  const P = (name, email, phone, hometown, majors, minors) => ({ id: uid(), name, email, password: 'ktp', role: 'Pledge', status: 'approved', profile: { phone, hometown, majors, minors, photo: '' } });
-  const pledges = [
-    P('Jordan Ellis', 'jordan.ellis@vanderbilt.edu', '(615) 555-0142', 'Atlanta, GA', 'Computer Science', 'Mathematics'),
-    P('Priya Raman', 'priya.raman@vanderbilt.edu', '(615) 555-0178', 'Plano, TX', 'Economics, Computer Science', ''),
-    P('Marcus Chen', 'marcus.chen@vanderbilt.edu', '(615) 555-0119', 'San Jose, CA', 'Electrical Engineering', 'Engineering Management'),
-    P('Sofia Delgado', 'sofia.delgado@vanderbilt.edu', '(615) 555-0163', 'Miami, FL', 'Human & Organizational Development', 'Data Science'),
-    P('Ethan Brooks', 'ethan.brooks@vanderbilt.edu', '', 'Chicago, IL', 'Mathematics', ''),
-    P('Ava Thompson', 'ava.thompson@vanderbilt.edu', '(615) 555-0107', 'Nashville, TN', 'Computer Science', 'Business'),
-    P('Noah Patel', 'noah.patel@vanderbilt.edu', '(615) 555-0191', 'Edison, NJ', 'Biomedical Engineering', 'Computer Science'),
-    P('Lily Nguyen', 'lily.nguyen@vanderbilt.edu', '(615) 555-0155', 'Houston, TX', 'Cognitive Studies', 'Digital Fabrication'),
-  ];
-  const U = (name, email, role, status = 'approved') => ({ id: uid(), name, email, password: 'ktp', role, status, profile: { phone: '', hometown: '', majors: '', minors: '', photo: '' } });
-  const users = [
-    U('AJ', 'aj@vanderbilt.edu', 'Exec'),
-    U('Taylor Morgan', 'taylor.morgan@vanderbilt.edu', 'New Member Educator'),
-    U('Chris Alvarez', 'chris.alvarez@vanderbilt.edu', 'New Member Educator'),
-    U('Sam Whitaker', 'sam.whitaker@vanderbilt.edu', 'Brother'),
-    U('Dana Kim', 'dana.kim@vanderbilt.edu', 'Alum'),
-    ...pledges,
-    U('Riley Jensen', 'riley.jensen@vanderbilt.edu', 'Pledge', 'pending'),
-    U('Morgan Lee', 'morgan.lee@vanderbilt.edu', 'Brother', 'pending'),
-  ];
-  const coffee = {};
-  pledges.forEach((p, i) => { coffee[p.id] = i < 4 ? ['Taylor M. · Sun', i % 2 ? '' : 'Chris A. · Tue', i === 0 ? 'Sam W. · Mon' : '', ''] : ['', '', '', '']; });
-  const taskNames = [
-    ['Learn the Greek alphabet', 'Recite all 24 letters in order to an NME.'],
-    ['Chapter history quiz', 'Founding of KTP nationally and the Rho Chapter at Vanderbilt.'],
-    ['Resume review', 'Submit your resume in the chapter template for brother feedback.'],
-    ['LinkedIn refresh', 'Update headline and photo; connect with 10 brothers.'],
-    ['Meeting notes', 'Take and post notes for this week\'s chapter meeting.'],
-    ['Interview a brother', 'Write a short paragraph about their career path.'],
-    ['Event setup', 'Help set up and break down this week\'s chapter event.'],
-    ['Instagram post', 'Draft a post for @ktpvandy and send it to the social chair.'],
-    ['Tech talk summary', 'Watch an assigned tech talk and write a one-page summary.'],
-    ['Alumni outreach', 'Message an alum and set up a 15-minute call.'],
-    ['Coding challenge', 'Solve the assigned problem and present your approach.'],
-    ['Brother bios', 'Memorize names, years, and majors of 10 brothers.'],
-    ['Study hall', 'Log 3 hours at pledge study hall.'],
-    ['Professional headshot', 'Get a headshot taken for the website.'],
-    ['Philanthropy shift', 'Volunteer one shift at the chapter philanthropy event.'],
-    ['Nationals research', 'Pick a KTP chapter and present one thing they do well.'],
-    ['Case practice', 'Do a mock consulting case with a brother.'],
-    ['Mock interview', 'Complete a behavioral mock interview with a brother.'],
-    ['Pledge class bonding', 'Plan an activity for the whole pledge class.'],
-    ['Project check-in', 'Present your team\'s project progress to the NMEs.'],
-  ];
-  const tasks = taskNames.map(([name, desc]) => ({ id: uid(), name, desc, assign: {} }));
-  // weeks 1–3: each pledge assigned one task per week
-  [[2, 'green'], [2, 'yellow'], [3, 'red']].forEach(([w, base], wi) => {
-    pledges.forEach((pl, i) => {
-      if (wi === 2 && i % 2) return; // week 3 (current): half the class hasn't signed up yet
-      const t = tasks[(i * 2 + wi * 5) % tasks.length];
-      const status = wi === 0 ? 'green' : wi === 1 ? (i % 3 === 0 ? 'green' : 'yellow') : (i % 4 === 0 ? 'yellow' : 'red');
-      (t.assign[wi + 1] ||= []).push({ pid: pl.id, status });
-    });
-  });
-  const teams = ['Civic Group', 'Pledge Process Web Design', 'Wearable', 'Simulated AI Economy', 'Last group (placeholder)'].map(name => ({ id: uid(), name, members: [], updates: [] }));
-  pledges.forEach((p, i) => teams[i % 5].members.push(p.id));
-  teams[0].updates.push({ id: uid(), date: '2026-11-16', author: 'Jordan Ellis', text: 'Met with two Nashville nonprofits; picking one to partner with by next Sunday.' });
-  teams[1].updates.push({ id: uid(), date: '2026-11-18', author: 'Priya Raman', text: 'Mapped the current pledging process and sketched the first page layouts.' });
-  const pyramid = { 1: {}, 2: {} };
-  pledges.forEach((p, i) => { pyramid[1][p.id] = ['green', 'yellow', 'green', 'red', 'yellow', 'green', 'yellow', 'green'][i]; pyramid[2][p.id] = ['green', 'green', 'yellow', 'yellow', 'yellow', 'green', 'red', 'green'][i]; });
-  const past = [
-    { id: uid(), term: 'Spring 2026', teams: [] },
-    { id: uid(), term: 'Fall 2025', teams: [] },
-  ];
-  return { users, coffee, tasks, teams, pyramid, past, pyrWeek: 2, taskWeek: 3, lastReset: Date.now(), session: null, classTerm: 'Fall 2026', className: 'Eta' };
+/* ---------- Talking to Supabase (no library needed) ---------- */
+let auth = null;
+try { auth = JSON.parse(localStorage.getItem(AUTH_STORE)); } catch (e) { auth = null; }
+function saveAuth(a) {
+  auth = a;
+  try { a ? localStorage.setItem(AUTH_STORE, JSON.stringify(a)) : localStorage.removeItem(AUTH_STORE); } catch (e) { /* private mode */ }
+}
+function setSession(d) {
+  saveAuth({ access_token: d.access_token, refresh_token: d.refresh_token, user_id: d.user.id,
+             expires_at: d.expires_at || Math.floor(Date.now() / 1000) + (d.expires_in || 3600) });
+}
+async function call(path, { method = 'GET', body, headers = {}, token = true } = {}) {
+  if (token) await freshToken();
+  const h = { apikey: SUPABASE_KEY, 'Content-Type': 'application/json', ...headers };
+  if (token && auth) h.Authorization = 'Bearer ' + auth.access_token;
+  const res = await fetch(SUPABASE_URL + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
+  const text = await res.text();
+  let data = null; try { data = text ? JSON.parse(text) : null; } catch (e) { data = text; }
+  if (!res.ok) {
+    const err = new Error((data && (data.msg || data.message || data.error_description || data.error)) || `Request failed (${res.status})`);
+    err.status = res.status; err.code = data && (data.error_code || data.code);
+    throw err;
+  }
+  return data;
+}
+let refreshing = null;
+async function freshToken() {
+  if (!auth || auth.expires_at - 60 > Date.now() / 1000) return;
+  refreshing = refreshing || (async () => {
+    try { setSession(await call('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: { refresh_token: auth.refresh_token }, token: false })); }
+    catch (e) { saveAuth(null); }
+    finally { refreshing = null; }
+  })();
+  await refreshing;
+}
+const db = {
+  get: (table, q = '') => call(`/rest/v1/${table}?${q}`),
+  insert: (table, rows, upsert) => call(`/rest/v1/${table}`, { method: 'POST', body: rows, headers: { Prefer: (upsert ? 'resolution=merge-duplicates,' : '') + 'return=minimal' } }),
+  update: (table, q, patch) => call(`/rest/v1/${table}?${q}`, { method: 'PATCH', body: patch, headers: { Prefer: 'return=minimal' } }),
+  remove: (table, q) => call(`/rest/v1/${table}?${q}`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } }),
+  rpc: (fn, args = {}) => call(`/rest/v1/rpc/${fn}`, { method: 'POST', body: args }),
+};
+const idEq = (id) => 'id=eq.' + encodeURIComponent(id);
+async function signOut() {
+  if (auth) { try { await call('/auth/v1/logout', { method: 'POST' }); } catch (e) { /* already expired */ } }
+  saveAuth(null);
+  try { localStorage.removeItem(MEMBER_CACHE); } catch (e) { /* ignore */ }
 }
 
-let S;
-try { S = JSON.parse(localStorage.getItem(STORE)) || seed(); } catch (e) { S = seed(); }
-function save() { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch (e) { /* storage full (photos) — mockup keeps working in memory */ } }
+/* ---------- Everything the pages show, loaded from the database ---------- */
+let S = { users: [], coffee: {}, tasks: [], teams: [], past: [], pyramid: {}, taskWeek: 1, classTerm: '', className: '', pyrWeek: 1, session: null };
+async function loadAll() {
+  const [profiles, settings, coffee, tasks, assigns, teams, members, updates, terms, pteams, ranks] = await Promise.all([
+    db.get('profiles', 'select=*&order=full_name'), db.get('settings', 'select=*'), db.get('coffee_logs', 'select=*'),
+    db.get('tasks', 'select=*&order=sort,name'), db.get('task_assignments', 'select=*'), db.get('teams', 'select=*&order=sort,name'),
+    db.get('team_members', 'select=*'), db.get('team_updates', 'select=*&order=created_at'),
+    db.get('past_terms', 'select=*&order=sort,created_at'), db.get('past_teams', 'select=*&order=created_at'), db.get('pyramid_ranks', 'select=*')]);
+  const st = settings[0] || {};
+  S.session = auth && auth.user_id;
+  S.users = profiles.map(p => ({ id: p.id, name: p.full_name || p.email, email: p.email, role: p.role, status: p.status, requested: p.requested_role,
+    profile: { phone: p.phone, hometown: p.hometown, majors: p.majors, minors: p.minors, photo: safeImg(p.photo_url) } }));
+  S.coffee = {}; coffee.forEach(c => { S.coffee[c.pledge_id] = [c.c1, c.c2, c.c3, c.c4]; });
+  S.tasks = tasks.map(t => ({ id: t.id, name: t.name, desc: t.description, sort: t.sort, assign: {} }));
+  assigns.forEach(a => { const t = S.tasks.find(x => x.id === a.task_id); if (t) (t.assign[a.week] ||= []).push({ id: a.id, pid: a.pledge_id, status: a.status }); });
+  S.teams = teams.map(t => ({ id: t.id, name: t.name, members: members.filter(m => m.team_id === t.id).map(m => m.pledge_id),
+    updates: updates.filter(u => u.team_id === t.id).map(u => ({ id: u.id, date: u.created_at.slice(0, 10), author: u.author_name, text: u.body })) }));
+  S.past = terms.map(t => ({ id: t.id, term: t.term, sort: t.sort, teams: pteams.filter(x => x.term_id === t.id).map(x => ({ id: x.id, title: x.title, members: x.members, desc: x.description })) }));
+  S.pyramid = {}; ranks.forEach(r => { (S.pyramid[r.week] ||= {})[r.pledge_id] = r.tier; });
+  S.taskWeek = st.task_week || 1; S.classTerm = st.class_term || ''; S.className = st.class_name || '';
+  const saved = +sessionStorage.getItem('ktpPyrWeek');
+  const latest = Math.max(1, ...Object.keys(S.pyramid).map(Number));
+  S.pyrWeek = saved >= 1 && saved <= 10 ? saved : latest;
+  const m = me();
+  try { m ? localStorage.setItem(MEMBER_CACHE, JSON.stringify({ id: m.id, name: m.name, role: m.role, status: 'approved', profile: { photo: m.profile.photo } })) : localStorage.removeItem(MEMBER_CACHE); } catch (e) { /* ignore */ }
+}
+const timers = {};
+function later(key, fn, ms = 600) { clearTimeout(timers[key]); timers[key] = setTimeout(() => fn().catch(e => toast(e.message)), ms); }
+async function refresh() { const y = window.scrollY; try { await loadAll(); } catch (e) { toast(e.message); } render(); window.scrollTo(0, y); }
+async function act(fn, okMsg) {
+  try { await fn(); if (okMsg) toast(okMsg); } catch (e) { toast(e.message || 'Something went wrong'); }
+  await refresh();
+}
 
 /* ---------- Roles & permissions ---------- */
-const me = () => S.users.find(u => u.id === S.session && u.status === 'approved') || null;
+const me = () => (S.session && S.users.find(u => u.id === S.session && u.status === 'approved')) || null;
 const pledgesList = () => S.users.filter(u => u.role === 'Pledge' && u.status === 'approved');
 const isNME = (u) => u && u.role === 'New Member Educator';
 const isPledge = (u) => u && u.role === 'Pledge';
@@ -134,21 +145,24 @@ function permSummary(u) {
   ];
 }
 
-/* ---------- Weekly coffee-chat reset: every Sunday at 8:00 PM ---------- */
-function nextReset(from) {
-  const d = new Date(from); d.setHours(20, 0, 0, 0);
-  d.setDate(d.getDate() + ((7 - d.getDay()) % 7));
-  if (d.getTime() <= from) d.setDate(d.getDate() + 7);
-  return d;
+/* ---------- Weekly coffee-chat reset: Sunday 8:00 PM Nashville time (done by the database) ---------- */
+const CT = 'America/Chicago';
+function nextReset() {
+  const fmt = new Intl.DateTimeFormat('en-US', { timeZone: CT, weekday: 'short', hour: 'numeric', hourCycle: 'h23' });
+  const t = new Date(); t.setMinutes(0, 0, 0);
+  for (let i = 0; i < 200; i++) {
+    t.setTime(t.getTime() + 36e5);
+    const parts = fmt.formatToParts(t);
+    if (parts.find(p => p.type === 'weekday').value === 'Sun' && +parts.find(p => p.type === 'hour').value === 20) return new Date(t);
+  }
+  return t;
 }
-function clearCoffee() { pledgesList().forEach(p => S.coffee[p.id] = ['', '', '', '']); S.lastReset = Date.now(); save(); }
-function checkReset() { if (Date.now() >= nextReset(S.lastReset).getTime()) clearCoffee(); }
-checkReset(); setInterval(() => { checkReset(); const el = document.getElementById('countdown'); if (el) el.textContent = countdown(); }, 30000);
 function countdown() {
-  const ms = nextReset(S.lastReset) - Date.now(); if (ms <= 0) return 'now';
+  const ms = nextReset() - Date.now(); if (ms <= 0) return 'now';
   const d = Math.floor(ms / 864e5), h = Math.floor(ms % 864e5 / 36e5), m = Math.floor(ms % 36e5 / 6e4);
   return `${d}d ${h}h ${m}m`;
 }
+setInterval(() => { const el = document.getElementById('countdown'); if (el) el.textContent = countdown(); }, 30000);
 
 /* ---------- UI helpers ---------- */
 function toast(msg) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); }
@@ -168,7 +182,7 @@ function confirmBox(title, body, okLabel, onOk, danger) {
 }
 const avatar = (u) => u.profile.photo ? `<img src="${u.profile.photo}" alt="">` : esc(initials(u.name));
 
-/* ---------- Sign in / apply ---------- */
+/* ---------- Sign in / apply / new password ---------- */
 function authAside() {
   return `<div><span class="ed-kicker">Member accounts</span>
     <h2 class="ed-h2" style="margin-top:14px;max-width:16ch">Brothers, pledges, and alumni sign in here.</h2>
@@ -176,28 +190,73 @@ function authAside() {
       <li><span>Accounts are reviewed and approved by the executive board before they can sign in.</span></li>
     </ul></div>`;
 }
-function viewSignIn(query) {
+function viewSignIn(query, notice) {
   document.title = 'Sign in | Kappa Theta Pi';
   const app = document.getElementById('pledgingApp');
+  const note = notice ? `<div class="notice notice--ok">${esc(notice)}</div>`
+    : query.get('pending') ? '<div class="notice">Your account is waiting for approval from the executive board.</div>'
+    : query.get('locked') ? '<div class="notice">That page is for signed-in members only.</div>' : '';
   app.innerHTML = `<section class="auth"><div class="ed-wrap">${authAside()}
     <form class="auth-card" id="signinForm" novalidate>
       <h2>Sign in</h2><p class="sub">Use the email you applied with.</p>
-      ${query.get('locked') ? '<div class="notice">That page is for signed-in members only.</div>' : ''}
+      ${note}
       <div id="signinMsg"></div>
       <label class="fld"><span>Vanderbilt email</span><input type="email" name="email" autocomplete="username" required></label>
       <label class="fld"><span>Password</span><input type="password" name="password" autocomplete="current-password" required></label>
       <button class="ed-btn" type="submit">Sign in</button>
       <p class="auth-alt">No account yet? <a href="${PAGE.apply}">Apply for access →</a></p>
+      <p class="auth-alt" style="margin-top:8px"><a href="#" id="forgot">Forgot your password?</a></p>
     </form></div></section>`;
-  document.getElementById('signinForm').onsubmit = (e) => {
+  const msg = document.getElementById('signinMsg');
+  document.getElementById('signinForm').onsubmit = async (e) => {
     e.preventDefault();
-    const f = new FormData(e.target), email = String(f.get('email')).trim().toLowerCase(), pw = String(f.get('password'));
-    const u = S.users.find(x => x.email.toLowerCase() === email);
-    const msg = document.getElementById('signinMsg');
-    if (!u || u.password !== pw) { msg.innerHTML = '<div class="notice notice--err">Email or password is incorrect.</div>'; return; }
-    if (u.status === 'pending') { msg.innerHTML = '<div class="notice">Your account is waiting for approval from the executive board.</div>'; return; }
-    S.session = u.id; save();
-    location.href = safeNext(query.get('next'));
+    const btn = e.target.querySelector('button'); btn.disabled = true;
+    const f = new FormData(e.target), email = String(f.get('email')).trim().toLowerCase(), password = String(f.get('password'));
+    try {
+      setSession(await call('/auth/v1/token?grant_type=password', { method: 'POST', body: { email, password }, token: false }));
+      const [p] = await db.get('profiles', 'select=status&' + idEq(auth.user_id));
+      if (!p || p.status !== 'approved') {
+        await signOut();
+        msg.innerHTML = p && p.status === 'denied'
+          ? '<div class="notice notice--err">This account request was not approved. Reach out to the executive board if that seems wrong.</div>'
+          : '<div class="notice">Your account is waiting for approval from the executive board.</div>';
+        btn.disabled = false; return;
+      }
+      location.href = safeNext(query.get('next'));
+    } catch (err) {
+      msg.innerHTML = `<div class="notice notice--err">${err.code === 'email_not_confirmed' ? 'Confirm your email first. Check your inbox for the link we sent.' : 'Email or password is incorrect.'}</div>`;
+      btn.disabled = false;
+    }
+  };
+  document.getElementById('forgot').onclick = (e) => {
+    e.preventDefault();
+    modal(`<h3>Reset your password</h3><p class="sub">We'll email you a link to set a new one.</p>
+      <form id="resetForm"><label class="fld"><span>Vanderbilt email</span><input type="email" name="email" required></label>
+      <div class="acts"><button type="button" class="btn-s btn-s--ghost" data-x>Cancel</button><button class="btn-s">Send link</button></div></form>`, m => {
+      m.querySelector('[data-x]').onclick = closeModal;
+      m.querySelector('#resetForm').onsubmit = async (ev) => {
+        ev.preventDefault();
+        const email = String(new FormData(ev.target).get('email')).trim();
+        const back = location.origin + location.pathname;
+        try { await call('/auth/v1/recover?redirect_to=' + encodeURIComponent(back), { method: 'POST', body: { email }, token: false }); } catch (err) { /* same message either way */ }
+        closeModal(); toast('If that email has an account, a reset link is on its way.');
+      };
+    });
+  };
+}
+function viewNewPassword() {
+  document.title = 'Set a new password | Kappa Theta Pi';
+  document.getElementById('pledgingApp').innerHTML = `<section class="auth"><div class="ed-wrap">${authAside()}
+    <form class="auth-card" id="pwForm"><h2>Set a new password</h2><p class="sub">At least 8 characters.</p><div id="pwMsg"></div>
+      <label class="fld"><span>New password</span><input type="password" name="pw" minlength="8" autocomplete="new-password" required></label>
+      <button class="ed-btn" type="submit">Save password</button></form></div></section>`;
+  document.getElementById('pwForm').onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await call('/auth/v1/user', { method: 'PUT', body: { password: String(new FormData(e.target).get('pw')) } });
+      await signOut();
+      viewSignIn(new URLSearchParams(), 'Password updated. Sign in with your new password.');
+    } catch (err) { document.getElementById('pwMsg').innerHTML = `<div class="notice notice--err">${esc(err.message)}</div>`; }
   };
 }
 function viewApply() {
@@ -207,21 +266,28 @@ function viewApply() {
     <form class="auth-card" id="applyForm">
       <h2>Apply for access</h2><p class="sub">The executive board approves every account.</p>
       <div id="applyMsg"></div>
-      <label class="fld"><span>Full name</span><input name="name" required></label>
+      <label class="fld"><span>Full name</span><input name="name" maxlength="120" required></label>
       <label class="fld"><span>Vanderbilt email</span><input type="email" name="email" required></label>
       <label class="fld"><span>I am a…</span><select name="role"><option>Pledge</option><option>Brother</option><option>Alum</option></select></label>
-      <label class="fld"><span>Password</span><input type="password" name="password" minlength="3" required></label>
+      <label class="fld"><span>Password</span><input type="password" name="password" minlength="8" autocomplete="new-password" required></label>
       <button class="ed-btn" type="submit">Submit application</button>
       <p class="auth-alt">Already approved? <a href="${PAGE.signin}">Sign in →</a></p>
     </form></div></section>`;
-  document.getElementById('applyForm').onsubmit = (e) => {
+  document.getElementById('applyForm').onsubmit = async (e) => {
     e.preventDefault();
-    const f = new FormData(e.target), email = String(f.get('email')).trim().toLowerCase();
-    const msg = document.getElementById('applyMsg');
-    if (S.users.some(x => x.email.toLowerCase() === email)) { msg.innerHTML = '<div class="notice notice--err">An account with that email already exists.</div>'; return; }
-    S.users.push({ id: uid(), name: String(f.get('name')).trim(), email, password: String(f.get('password')), role: String(f.get('role')), status: 'pending', profile: { phone: '', hometown: '', majors: '', minors: '', photo: '' } });
-    save(); if (DEMO) renderMock();
-    e.target.innerHTML = `<h2>Application sent</h2><div class="notice notice--ok" style="margin-top:16px">Thanks, ${esc(f.get('name'))}. The executive board will review your request. You'll be able to sign in once it's approved.</div><a class="ed-btn" href="./" style="text-align:center">Back to home</a>`;
+    const btn = e.target.querySelector('button'); btn.disabled = true;
+    const f = new FormData(e.target), name = String(f.get('name')).trim();
+    const back = location.origin + location.pathname.replace(/apply(\.html)?$/, PAGE.signin);
+    try {
+      const d = await call('/auth/v1/signup?redirect_to=' + encodeURIComponent(back), { method: 'POST', token: false,
+        body: { email: String(f.get('email')).trim(), password: String(f.get('password')), data: { full_name: name, requested_role: String(f.get('role')) } } });
+      const needsConfirm = !d.access_token;
+      if (d.access_token) { setSession(d); await signOut(); }   // approval comes first either way
+      e.target.innerHTML = `<h2>Application sent</h2><div class="notice notice--ok" style="margin-top:16px">Thanks, ${esc(name)}. ${needsConfirm ? 'Check your email and click the link to confirm your address. ' : ''}The executive board will review your request. You'll be able to sign in once it's approved.</div><a class="ed-btn" href="./" style="text-align:center">Back to home</a>`;
+    } catch (err) {
+      document.getElementById('applyMsg').innerHTML = `<div class="notice notice--err">${/registered|exists/i.test(err.message) ? 'An account with that email already exists.' : esc(err.message)}</div>`;
+      btn.disabled = false;
+    }
   };
 }
 
@@ -263,7 +329,7 @@ const secCoffee = {
     const done = ps.reduce((n, p) => n + (S.coffee[p.id] || []).filter(Boolean).length, 0);
     return `
     <div class="pl-sec-head"><div><h3>This week's coffee chats</h3><p>Log each week who you met with. Try to have this filled out by 3 p.m. each Sunday throughout the pledging process.</p></div></div>
-    <div class="reset-box"><div><div class="lbl">Next reset</div><div class="big">${nextReset(S.lastReset).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</div></div>
+    <div class="reset-box"><div><div class="lbl">Next reset</div><div class="big">${nextReset().toLocaleString([], { timeZone: CT, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} CT</div></div>
       <div><div class="lbl">Time left</div><div class="big" id="countdown">${countdown()}</div></div>
       <div><div class="lbl">Logged this week</div><div class="big">${done} / ${ps.length * 4}</div></div></div>
     <div class="sheet-wrap"><table class="sheet"><thead><tr><th>Pledge</th>${COFFEE_COLS.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>
@@ -274,8 +340,9 @@ const secCoffee = {
   },
   bind(app) {
     app.querySelectorAll('.sheet input[data-p]').forEach(inp => inp.addEventListener('input', () => {
-      if (!can('coffee', me(), inp.dataset.p)) return;
-      (S.coffee[inp.dataset.p] ||= ['', '', '', ''])[+inp.dataset.i] = inp.value; save();
+      const pid = inp.dataset.p; if (!can('coffee', me(), pid)) return;
+      const row = (S.coffee[pid] ||= ['', '', '', '']); row[+inp.dataset.i] = inp.value;
+      later('coffee' + pid, () => db.insert('coffee_logs', { pledge_id: pid, c1: row[0], c2: row[1], c3: row[2], c4: row[3], updated_at: new Date().toISOString() }, true));
     }));
   }
 };
@@ -310,18 +377,22 @@ const secTasks = {
   },
   bind(app) {
     const find = (tid, w, pid) => (S.tasks.find(x => x.id === tid).assign[w] || []).find(a => a.pid === pid);
-    app.querySelectorAll('[data-f]').forEach(el => el.addEventListener('input', () => { if (!isNME(me())) return; S.tasks.find(x => x.id === el.dataset.t)[el.dataset.f] = el.value; save(); }));
+    app.querySelectorAll('[data-f]').forEach(el => el.addEventListener('input', () => {
+      if (!isNME(me())) return;
+      const col = el.dataset.f === 'desc' ? 'description' : 'name';
+      later('task' + el.dataset.t + col, () => db.update('tasks', idEq(el.dataset.t), { [col]: el.value }));
+    }));
     app.querySelectorAll('[data-cycle]').forEach(b => b.onclick = () => {
       const [tid, w, pid] = b.dataset.cycle.split('|'), a = find(tid, w, pid), u = me();
-      if (isNME(u)) a.status = { red: 'yellow', yellow: 'green', green: 'red' }[a.status];
-      else if (can('taskStatus', u, pid) && a.status !== 'green') a.status = a.status === 'red' ? 'yellow' : 'red';
-      else return;
-      save(); const y = window.scrollY; render(); window.scrollTo(0, y);
+      if (isNME(u)) act(() => db.update('task_assignments', idEq(a.id), { status: { red: 'yellow', yellow: 'green', green: 'red' }[a.status] }));
+      else if (can('taskStatus', u, pid) && a.status !== 'green') act(() => db.rpc('task_set_status', { p_id: a.id, p_status: a.status === 'red' ? 'yellow' : 'red' }));
     });
-    const wk = app.querySelector('#taskWeek'); if (wk) wk.onchange = () => { S.taskWeek = +wk.value; save(); render(); };
-    app.querySelectorAll('[data-signup]').forEach(b => b.onclick = () => { const u = me(), w = S.taskWeek; if (!can('taskSignup', u) || S.tasks.some(t => (t.assign[w] || []).some(a => a.pid === u.id))) return;
-      (S.tasks.find(x => x.id === b.dataset.signup).assign[w] ||= []).push({ pid: u.id, status: 'red' }); save(); const y = window.scrollY; render(); window.scrollTo(0, y); toast('Signed up for this week'); });
-    app.querySelectorAll('[data-unassign]').forEach(b => b.onclick = () => { const [tid, w, pid] = b.dataset.unassign.split('|'); const t = S.tasks.find(x => x.id === tid); const u = me(); if (!isNME(u) && !(pid === u.id && +w === S.taskWeek)) return; t.assign[w] = t.assign[w].filter(a => a.pid !== pid); save(); const y = window.scrollY; render(); window.scrollTo(0, y); });
+    const wk = app.querySelector('#taskWeek'); if (wk) wk.onchange = () => act(() => db.update('settings', 'id=eq.1', { task_week: +wk.value }), `Current week set to ${wk.value}`);
+    app.querySelectorAll('[data-signup]').forEach(b => b.onclick = () => act(() => db.rpc('task_signup', { p_task: b.dataset.signup }), 'Signed up for this week'));
+    app.querySelectorAll('[data-unassign]').forEach(b => b.onclick = () => {
+      const [tid, w, pid] = b.dataset.unassign.split('|'), a = find(tid, w, pid);
+      act(() => isNME(me()) ? db.remove('task_assignments', idEq(a.id)) : db.rpc('task_drop', { p_id: a.id }));
+    });
     app.querySelectorAll('[data-assign]').forEach(b => b.onclick = () => {
       const [tid, w] = b.dataset.assign.split('|'), t = S.tasks.find(x => x.id === tid), taken = (t.assign[w] || []).map(a => a.pid);
       const opts = pledgesList().filter(p => !taken.includes(p.id));
@@ -329,11 +400,11 @@ const secTasks = {
         <label class="fld"><span>Pledge</span><select id="asg">${opts.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label>
         <div class="acts"><button class="btn-s btn-s--ghost" data-x>Cancel</button><button class="btn-s" data-ok ${opts.length ? '' : 'disabled'}>Assign</button></div>`, m => {
         m.querySelector('[data-x]').onclick = closeModal;
-        m.querySelector('[data-ok]').onclick = () => { (t.assign[w] ||= []).push({ pid: m.querySelector('#asg').value, status: 'red' }); save(); closeModal(); const y = window.scrollY; render(); window.scrollTo(0, y); };
+        m.querySelector('[data-ok]').onclick = () => { const pid = m.querySelector('#asg').value; closeModal(); act(() => db.insert('task_assignments', { task_id: tid, week: +w, pledge_id: pid, status: 'red' })); };
       });
     });
-    app.querySelectorAll('[data-del]').forEach(b => b.onclick = () => confirmBox('Delete task?', 'This removes the task and all its weekly assignments.', 'Delete', () => { S.tasks = S.tasks.filter(t => t.id !== b.dataset.del); save(); render(); }, true));
-    const add = app.querySelector('#addTask'); if (add) add.onclick = () => { S.tasks.push({ id: uid(), name: 'New task', desc: '', assign: {} }); save(); render(); };
+    app.querySelectorAll('[data-del]').forEach(b => b.onclick = () => confirmBox('Delete task?', 'This removes the task and all its weekly assignments.', 'Delete', () => act(() => db.remove('tasks', idEq(b.dataset.del))), true));
+    const add = app.querySelector('#addTask'); if (add) add.onclick = () => act(() => db.insert('tasks', { name: 'New task', description: '', sort: Math.max(0, ...S.tasks.map(t => t.sort || 0)) + 1 }));
   }
 };
 
@@ -368,19 +439,22 @@ const secProjects = {
     </section>`).join('')}`;
   },
   bind(app) {
-    app.querySelectorAll('[data-team]').forEach(inp => inp.addEventListener('input', () => { S.teams.find(t => t.id === inp.dataset.team).name = inp.value; save(); }));
+    app.querySelectorAll('[data-team]').forEach(inp => inp.addEventListener('input', () => later('team' + inp.dataset.team, () => db.update('teams', idEq(inp.dataset.team), { name: inp.value.trim() || 'Untitled team' }))));
     app.querySelectorAll('[data-post]').forEach(f => f.onsubmit = (e) => {
-      e.preventDefault(); const t = S.teams.find(x => x.id === f.dataset.post); if (!can('projectUpdate', me(), t.id)) return;
+      e.preventDefault(); const tid = f.dataset.post, u = me(); if (!can('projectUpdate', u, tid)) return;
       const text = f.querySelector('input').value.trim(); if (!text) return;
-      t.updates.push({ id: uid(), date: new Date().toISOString().slice(0, 10), author: me().name, text }); save(); render();
+      act(() => db.insert('team_updates', { team_id: tid, author_id: u.id, author_name: u.name, body: text.slice(0, 2000) }), 'Update posted');
     });
-    app.querySelectorAll('[data-delupd]').forEach(b => b.onclick = () => { const [tid, id] = b.dataset.delupd.split('|'); const t = S.teams.find(x => x.id === tid); t.updates = t.updates.filter(x => x.id !== id); save(); render(); });
-    app.querySelectorAll('[data-assign]').forEach(sel => sel.onchange = () => { const pid = sel.dataset.assign; S.teams.forEach(t => t.members = t.members.filter(m => m !== pid)); if (sel.value) S.teams.find(t => t.id === sel.value).members.push(pid); save(); render(); });
+    app.querySelectorAll('[data-delupd]').forEach(b => b.onclick = () => { const id = b.dataset.delupd.split('|')[1]; act(() => db.remove('team_updates', idEq(id))); });
+    app.querySelectorAll('[data-assign]').forEach(sel => sel.onchange = () => {
+      const pid = sel.dataset.assign;
+      act(() => sel.value ? db.insert('team_members', { pledge_id: pid, team_id: sel.value }, true) : db.remove('team_members', 'pledge_id=eq.' + encodeURIComponent(pid)));
+    });
     const addTerm = app.querySelector('#addTerm'); if (addTerm) addTerm.onclick = () => editTerm();
     app.querySelectorAll('[data-addteam]').forEach(b => b.onclick = () => editPastTeam(b.dataset.addteam));
     app.querySelectorAll('[data-editteam]').forEach(b => { const [tid, id] = b.dataset.editteam.split('|'); b.onclick = () => editPastTeam(tid, id); });
-    app.querySelectorAll('[data-delteam]').forEach(b => b.onclick = () => { const [tid, id] = b.dataset.delteam.split('|'); confirmBox('Remove this team?', 'It will be removed from this semester.', 'Remove', () => { const term = S.past.find(x => x.id === tid); term.teams = term.teams.filter(x => x.id !== id); save(); render(); }, true); });
-    app.querySelectorAll('[data-delterm]').forEach(b => b.onclick = () => confirmBox('Remove this semester?', 'The semester and all of its teams will be removed.', 'Remove', () => { S.past = S.past.filter(x => x.id !== b.dataset.delterm); save(); render(); }, true));
+    app.querySelectorAll('[data-delteam]').forEach(b => b.onclick = () => { const id = b.dataset.delteam.split('|')[1]; confirmBox('Remove this team?', 'It will be removed from this semester.', 'Remove', () => act(() => db.remove('past_teams', idEq(id))), true); });
+    app.querySelectorAll('[data-delterm]').forEach(b => b.onclick = () => confirmBox('Remove this semester?', 'The semester and all of its teams will be removed.', 'Remove', () => act(() => db.remove('past_terms', idEq(b.dataset.delterm))), true));
   }
 };
 function editTerm() {
@@ -388,7 +462,7 @@ function editTerm() {
   modal(`<h3>Add semester</h3><p class="sub">You can add teams to it after.</p><form id="termForm"><label class="fld"><span>Semester</span><input name="term" placeholder="Spring 2025" required></label>
     <div class="acts"><button type="button" class="btn-s btn-s--ghost" data-x>Cancel</button><button class="btn-s">Add</button></div></form>`, m => {
     m.querySelector('[data-x]').onclick = closeModal;
-    m.querySelector('#termForm').onsubmit = (e) => { e.preventDefault(); S.past.push({ id: uid(), term: new FormData(e.target).get('term').trim(), teams: [] }); save(); closeModal(); render(); };
+    m.querySelector('#termForm').onsubmit = (e) => { e.preventDefault(); const term = String(new FormData(e.target).get('term')).trim(); closeModal(); act(() => db.insert('past_terms', { term, sort: Math.max(0, ...S.past.map(p => p.sort || 0)) + 1 })); };
   });
 }
 function editPastTeam(termId, id) {
@@ -401,8 +475,8 @@ function editPastTeam(termId, id) {
     <div class="acts"><button type="button" class="btn-s btn-s--ghost" data-x>Cancel</button><button class="btn-s">Save</button></div></form>`, m => {
     m.querySelector('[data-x]').onclick = closeModal;
     m.querySelector('#ptForm').onsubmit = (e) => { e.preventDefault(); const f = new FormData(e.target);
-      const v = { title: f.get('title'), members: f.get('members'), desc: f.get('desc') };
-      if (id) Object.assign(tm, v); else term.teams.push({ id: uid(), ...v }); save(); closeModal(); render(); };
+      const v = { title: String(f.get('title')), members: String(f.get('members')), description: String(f.get('desc')) };
+      closeModal(); act(() => id ? db.update('past_teams', idEq(id), v) : db.insert('past_teams', { term_id: termId, ...v }), 'Saved'); };
   });
 }
 
@@ -449,9 +523,9 @@ function editProfile(id) {
       r.readAsDataURL(file);
     };
     m.querySelector('#profForm').onsubmit = (e) => { e.preventDefault(); const f = new FormData(e.target);
-      p.name = String(f.get('name')).trim(); p.email = String(f.get('email')).trim();
-      Object.assign(p.profile, { phone: f.get('phone'), hometown: f.get('hometown'), majors: f.get('majors'), minors: f.get('minors'), photo });
-      save(); closeModal(); history.replaceState(null, '', PAGE.directory); render(); toast('Card saved'); };
+      const patch = { full_name: String(f.get('name')).trim(), email: String(f.get('email')).trim(), phone: String(f.get('phone')), hometown: String(f.get('hometown')),
+                      majors: String(f.get('majors')), minors: String(f.get('minors')), photo_url: photo || '' };
+      closeModal(); history.replaceState(null, '', PAGE.directory); act(() => db.update('profiles', idEq(id), patch), 'Card saved'); };
   });
 }
 
@@ -474,9 +548,12 @@ const secPyramid = {
       </tbody></table></div>` : ''}`;
   },
   bind(app) {
-    app.querySelectorAll('[data-week]').forEach(b => b.onclick = () => { S.pyrWeek = +b.dataset.week; save(); render(); });
-    app.querySelectorAll('.rank-table input').forEach(r => r.onchange = () => { if (!isNME(me())) return; (S.pyramid[S.pyrWeek] ||= {})[r.dataset.p] = r.value; save(); const y = window.scrollY; render(); window.scrollTo(0, y); });
-    const cp = app.querySelector('#copyPrev'); if (cp) cp.onclick = () => { S.pyramid[S.pyrWeek] = { ...(S.pyramid[S.pyrWeek - 1] || {}) }; save(); render(); };
+    app.querySelectorAll('[data-week]').forEach(b => b.onclick = () => { S.pyrWeek = +b.dataset.week; try { sessionStorage.setItem('ktpPyrWeek', S.pyrWeek); } catch (e) { /* ignore */ } render(); });
+    app.querySelectorAll('.rank-table input').forEach(r => r.onchange = () => { if (!isNME(me())) return; act(() => db.insert('pyramid_ranks', { week: S.pyrWeek, pledge_id: r.dataset.p, tier: r.value }, true)); });
+    const cp = app.querySelector('#copyPrev'); if (cp) cp.onclick = () => {
+      const prev = S.pyramid[S.pyrWeek - 1] || {}, rows = Object.entries(prev).map(([pid, tier]) => ({ week: S.pyrWeek, pledge_id: pid, tier }));
+      if (rows.length) act(() => db.insert('pyramid_ranks', rows, true), `Copied week ${S.pyrWeek - 1}`);
+    };
   }
 };
 
@@ -512,65 +589,57 @@ function viewAccounts() {
       </div></div>
   </div></section>`;
 
-  app.querySelectorAll('[data-approve]').forEach(b => b.onclick = () => { const x = S.users.find(y => y.id === b.dataset.approve); x.role = app.querySelector(`[data-prole="${x.id}"]`).value; x.status = 'approved'; if (x.role === 'Pledge') S.coffee[x.id] = ['', '', '', '']; save(); toast(`${x.name} approved as ${x.role}`); render(); });
-  app.querySelectorAll('[data-deny]').forEach(b => b.onclick = () => { const x = S.users.find(y => y.id === b.dataset.deny); confirmBox('Deny this application?', `${esc(x.name)}'s request will be deleted.`, 'Deny', () => { S.users = S.users.filter(y => y.id !== x.id); save(); render(); }, true); });
-  app.querySelectorAll('[data-role]').forEach(sel => sel.onchange = () => { const x = S.users.find(y => y.id === sel.dataset.role); x.role = sel.value; if (x.role === 'Pledge') S.coffee[x.id] ||= ['', '', '', '']; save(); toast(`${x.name} is now ${x.role}`); render(); });
-  app.querySelector('#resign').onclick = () => confirmBox('Resign from Exec?', 'Your account becomes a Brother account.', 'Resign', () => { me().role = 'Brother'; save(); toast('You are now a Brother'); setTimeout(() => { location.href = PAGE.coffee; }, 700); });
-  const ini = app.querySelector('#initiate'); if (ini) ini.onclick = () => confirmBox('Initiate the pledge class?', `${pledgesList().length} Pledge accounts become Brothers and the Pledging section resets for the next class. This can't be undone.`, 'Initiate', initiate, true);
-}
-function initiate() {
-  const term = className();
-  const nameOf = id => (S.users.find(x => x.id === id) || {}).name || '';
-  S.past.unshift({ id: uid(), term, teams: S.teams.map(t => ({ id: uid(), title: t.name, members: t.members.map(nameOf).filter(Boolean).join(', '), desc: t.updates.length ? t.updates[t.updates.length - 1].text : '' })) });
-  pledgesList().forEach(p => p.role = 'Brother');
-  S.coffee = {}; S.pyramid = {}; S.pyrWeek = 1;
-  S.tasks.forEach(t => t.assign = {});
-  S.teams.forEach(t => { t.members = []; t.updates = []; });
-  S.classTerm = 'Next'; S.className = ''; S.taskWeek = 1; save(); toast(`${term} pledge class initiated`); render();
-}
-
-/* ---------- Mockup-only control panel ---------- */
-let mockMin = false;
-function renderMock() {
-  const el = document.getElementById('mock'), u = me();
-  el.className = 'mock' + (mockMin ? ' min' : '');
-  if (mockMin) { el.innerHTML = `<div class="mh"><span>Demo controls</span><button id="mockToggle">+</button></div>`; }
-  else {
-    const approved = S.users.filter(x => x.status === 'approved');
-    el.innerHTML = `<div class="mh"><span>Demo controls</span><button id="mockToggle" title="Minimize">–</button></div>
-    <div class="mb"><p>For testing only, remove before launch. Switch accounts to see each role. Demo password for all accounts: <b>ktp</b></p>
-      <select id="mockAs"><option value="">Viewing as: Guest (signed out)</option>
-        ${ROLES.map(r => { const list = approved.filter(x => x.role === r); return list.length ? `<optgroup label="${r}">${list.map(x => `<option value="${x.id}" ${u && u.id === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>` : ''; }).join('')}
-      </select>
-      <button class="mbtn" id="mockReset">Simulate Sunday 8 PM reset now</button>
-      <button class="mbtn" id="mockWipe">Restore demo data</button></div>`;
-    el.querySelector('#mockAs').onchange = (e) => { S.session = e.target.value || null; save(); if (!S.session && GUARDED.includes(PAGE_KEY)) location.href = PAGE.signin; else if (S.session && ['signin', 'apply'].includes(PAGE_KEY)) location.href = PAGE.coffee; else location.reload(); };
-    el.querySelector('#mockReset').onclick = () => { clearCoffee(); toast('Coffee chat logs cleared (weekly reset)'); render(); };
-    el.querySelector('#mockWipe').onclick = () => { S = seed(); S.session = null; save(); location.href = PAGE.signin; };
-  }
-  el.querySelector('#mockToggle').onclick = () => { mockMin = !mockMin; renderMock(); };
+  app.querySelectorAll('[data-approve]').forEach(b => b.onclick = () => { const x = S.users.find(y => y.id === b.dataset.approve), role = app.querySelector(`[data-prole="${x.id}"]`).value; act(() => db.rpc('approve_member', { p_id: x.id, p_role: role }), `${x.name} approved as ${role}`); });
+  app.querySelectorAll('[data-deny]').forEach(b => b.onclick = () => { const x = S.users.find(y => y.id === b.dataset.deny); confirmBox('Deny this application?', `${esc(x.name)} won't be able to sign in.`, 'Deny', () => act(() => db.rpc('deny_member', { p_id: x.id })), true); });
+  app.querySelectorAll('[data-role]').forEach(sel => sel.onchange = () => { const x = S.users.find(y => y.id === sel.dataset.role); act(() => db.rpc('set_member_role', { p_id: x.id, p_role: sel.value }), `${x.name} is now ${sel.value}`); });
+  app.querySelector('#resign').onclick = () => confirmBox('Resign from Exec?', 'Your account becomes a Brother account.', 'Resign', async () => {
+    try { await db.rpc('resign_exec'); await loadAll(); toast('You are now a Brother'); setTimeout(() => { location.href = PAGE.coffee; }, 700); } catch (e) { toast(e.message); }
+  });
+  const ini = app.querySelector('#initiate'); if (ini) ini.onclick = () => confirmBox('Initiate the pledge class?', `${pledgesList().length} Pledge accounts become Brothers and the Pledging section resets for the next class. This can't be undone.`, 'Initiate', () => act(() => db.rpc('initiate_class'), `${className()} pledge class initiated`), true);
 }
 
 /* ---------- Page bootstrap (each page sets <main id="pledgingApp" data-page="...">) ---------- */
 const APP = document.getElementById('pledgingApp');
 const PAGE_KEY = APP ? APP.dataset.page : '';
-const GUARDED = ['coffee', 'tasks', 'projects', 'directory', 'pyramid', 'accounts'];
 function safeNext(n) { return Object.values(PAGE).includes(n) && n !== PAGE.signin ? n : PAGE.coffee; }
 function render() {
-  if (!APP) return;
-  const u = me(), query = new URLSearchParams(location.search);
-  if (DEMO) renderMock();
-  if (PAGE_KEY === 'signin') return u ? (location.href = PAGE.coffee) : viewSignIn(query);
+  if (!APP || !me()) return;
+  if (PAGE_KEY === 'accounts') return isExec(me()) ? viewAccounts() : location.replace(PAGE.coffee);
+  if (SECTIONS.some(s => s.key === PAGE_KEY)) return viewPledging(PAGE_KEY, new URLSearchParams(location.search));
+}
+async function boot() {
+  const query = new URLSearchParams(location.search);
+  if (PAGE_KEY === 'signin') {
+    if (query.get('signout')) { await signOut(); history.replaceState(null, '', PAGE.signin); }
+    // Links from Supabase emails come back with details after the "#"
+    const hash = new URLSearchParams(location.hash.slice(1));
+    if (hash.get('access_token')) {
+      history.replaceState(null, '', PAGE.signin);
+      if (hash.get('type') === 'recovery') {
+        setSession({ access_token: hash.get('access_token'), refresh_token: hash.get('refresh_token'), expires_in: +hash.get('expires_in') || 3600, user: { id: '' } });
+        return viewNewPassword();
+      }
+      return viewSignIn(query, 'Email confirmed. You can sign in once the executive board approves your account.');
+    }
+    if (hash.get('error_description')) { history.replaceState(null, '', PAGE.signin); return viewSignIn(query, hash.get('error_description')); }
+    if (auth) { try { await loadAll(); if (me()) return location.replace(safeNext(query.get('next'))); } catch (e) { /* fall through to the form */ } }
+    return viewSignIn(query);
+  }
   if (PAGE_KEY === 'apply') return viewApply();
-  // Members-only: guests are sent to sign in before anything renders
-  if (!u) { location.replace(PAGE.signin + '?locked=1&next=' + encodeURIComponent(PAGE[PAGE_KEY] || PAGE.coffee)); return; }
-  if (PAGE_KEY === 'accounts') return isExec(u) ? viewAccounts() : location.replace(PAGE.coffee);
-  if (SECTIONS.some(s => s.key === PAGE_KEY)) return viewPledging(PAGE_KEY, query);
+  // Members-only pages: nothing renders until the database confirms an approved member
+  const toSignIn = (extra) => location.replace(PAGE.signin + '?' + (extra || 'locked=1') + '&next=' + encodeURIComponent(PAGE[PAGE_KEY] || PAGE.coffee));
+  if (!auth) return toSignIn();
+  try { await loadAll(); }
+  catch (e) {
+    if (e.status === 401 || e.status === 403) { saveAuth(null); return toSignIn(); }
+    APP.innerHTML = `<section class="auth"><div class="ed-wrap"><div class="auth-card"><h2>Couldn't load</h2><p class="sub">${esc(e.message)}</p><a class="ed-btn" href="${PAGE[PAGE_KEY]}">Try again</a></div></div></section>`;
+    return;
+  }
+  if (!me()) { await signOut(); return toSignIn('pending=1'); }
+  render();
 }
 if (APP) {
   if (!document.getElementById('modalRoot')) document.body.insertAdjacentHTML('beforeend', '<div id="modalRoot"></div>');
-  if (DEMO && !document.getElementById('mock')) document.body.insertAdjacentHTML('beforeend', '<div class="mock" id="mock"></div>');
-  save();
-  render();
+  boot();
 }
 })();

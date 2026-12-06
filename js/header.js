@@ -40,13 +40,13 @@ function currentPath() {
   return p;
 }
 
-// Signed-in member, if any. Reads the same browser store as js/pledging.js
-// (demo accounts for now; replace with the real auth session when a backend is connected).
-const MEMBER_STORE = 'ktpPledging_v1';
+// Signed-in member, if any. js/pledging.js saves the member's name, role and photo here after
+// the database confirms who they are, so every page's header can show it without a network call.
+const MEMBER_STORE = 'ktpMember_v1';
 function currentMember() {
   try {
-    const s = JSON.parse(localStorage.getItem(MEMBER_STORE));
-    return (s && s.users.find((u) => u.id === s.session && u.status === 'approved')) || null;
+    const m = JSON.parse(localStorage.getItem(MEMBER_STORE));
+    return m && m.id && m.role && m.status === 'approved' ? m : null;
   } catch (e) { return null; }
 }
 function escHtml(v) {
@@ -219,13 +219,8 @@ function enableAccountMenu() {
   });
   document.addEventListener('click', (e) => { if (!drop.hidden && !drop.contains(e.target)) drop.hidden = true; });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') drop.hidden = true; });
-  document.getElementById('acctSignOut').addEventListener('click', () => {
-    try {
-      const s = JSON.parse(localStorage.getItem(MEMBER_STORE));
-      if (s) { s.session = null; localStorage.setItem(MEMBER_STORE, JSON.stringify(s)); }
-    } catch (e) { /* ignore */ }
-    location.href = '/';
-  });
+  // Signing out happens on the sign-in page so the login session is ended on the server too
+  document.getElementById('acctSignOut').addEventListener('click', () => { location.href = '/signin?signout=1'; });
 }
 
 if (document.readyState === 'loading') {
