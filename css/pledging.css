@@ -247,3 +247,15 @@ table.sheet { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
 .fc-count { font: 600 0.85rem var(--ed-mono); color: var(--ed-muted); min-width: 64px; text-align: center; }
 @media (prefers-reduced-motion: reduce) { .fc-inner { transition: none; } }
 @media (max-width: 640px) { .fc-card { aspect-ratio: 4 / 3; } .fc-mode button { padding: 7px 9px; } }
+
+/* Live indicator + highlight for changes that just arrived (Pledge Tasks) */
+.live-dot { display: inline-flex; align-items: center; gap: 8px; font: 600 0.72rem var(--ed-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ed-muted); padding: 6px 10px; border: 1px solid var(--ed-line); background: #fff; }
+.live-dot::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #94a3b8; }
+.live-dot.is-live { color: #166534; border-color: #86efac; }
+.live-dot.is-live::before { background: #16a34a; animation: livePulse 2s ease-in-out infinite; }
+.live-dot.is-polling { color: #854d0e; border-color: #fcd34d; }
+.live-dot.is-polling::before { background: #ca8a04; }
+@keyframes livePulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+.tcell .tchip.is-changed { animation: chipFlash 1.8s ease-out; }
+@keyframes chipFlash { 0% { box-shadow: 0 0 0 0 rgba(200,169,81,0.95); transform: scale(1.06); } 100% { box-shadow: 0 0 0 12px rgba(200,169,81,0); transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .live-dot.is-live::before, .tcell .tchip.is-changed { animation: none; } .tcell .tchip.is-changed { outline: 2px solid var(--ed-gold); } }

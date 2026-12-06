@@ -77,6 +77,16 @@ async function signOut() {
 
 /* ---------- Everything the pages show, loaded from the database ---------- */
 let S = { users: [], coffee: {}, tasks: [], teams: [], past: [], pyramid: {}, taskWeek: 1, classTerm: '', className: '', pyrWeek: 1, session: null };
+function applyTasks(tasks, assigns, st) {
+  S.tasks = tasks.map(t => ({ id: t.id, name: t.name, desc: t.description, sort: t.sort, assign: {} }));
+  assigns.forEach(a => { const t = S.tasks.find(x => x.id === a.task_id); if (t) (t.assign[a.week] ||= []).push({ id: a.id, pid: a.pledge_id, status: a.status }); });
+  S.taskWeek = st.task_week || 1;
+}
+// Just the Pledge Tasks data, for live updates
+async function loadTasks() {
+  const [settings, tasks, assigns] = await Promise.all([db.get('settings', 'select=*'), db.get('tasks', 'select=*&order=sort,name'), db.get('task_assignments', 'select=*')]);
+  applyTasks(tasks, assigns, settings[0] || {});
+}
 async function loadAll() {
   const [profiles, settings, coffee, tasks, assigns, teams, members, updates, terms, pteams, ranks] = await Promise.all([
     db.get('profiles', 'select=*&order=full_name'), db.get('settings', 'select=*'), db.get('coffee_logs', 'select=*'),
@@ -88,13 +98,12 @@ async function loadAll() {
   S.users = profiles.map(p => ({ id: p.id, name: p.full_name || p.email, email: p.email, role: p.role, status: p.status, requested: p.requested_role,
     profile: { phone: p.phone, hometown: p.hometown, majors: p.majors, minors: p.minors, photo: safeImg(p.photo_url) } }));
   S.coffee = {}; coffee.forEach(c => { S.coffee[c.pledge_id] = [c.c1, c.c2, c.c3, c.c4]; });
-  S.tasks = tasks.map(t => ({ id: t.id, name: t.name, desc: t.description, sort: t.sort, assign: {} }));
-  assigns.forEach(a => { const t = S.tasks.find(x => x.id === a.task_id); if (t) (t.assign[a.week] ||= []).push({ id: a.id, pid: a.pledge_id, status: a.status }); });
+  applyTasks(tasks, assigns, st);
   S.teams = teams.map(t => ({ id: t.id, name: t.name, members: members.filter(m => m.team_id === t.id).map(m => m.pledge_id),
     updates: updates.filter(u => u.team_id === t.id).map(u => ({ id: u.id, date: u.created_at.slice(0, 10), author: u.author_name, text: u.body })) }));
   S.past = terms.map(t => ({ id: t.id, term: t.term, sort: t.sort, teams: pteams.filter(x => x.term_id === t.id).map(x => ({ id: x.id, title: x.title, members: x.members, desc: x.description })) }));
   S.pyramid = {}; ranks.forEach(r => { (S.pyramid[r.week] ||= {})[r.pledge_id] = r.tier; });
-  S.taskWeek = st.task_week || 1; S.classTerm = st.class_term || ''; S.className = st.class_name || '';
+  S.classTerm = st.class_term || ''; S.className = st.class_name || '';
   const saved = +sessionStorage.getItem('ktpPyrWeek');
   const latest = Math.max(1, ...Object.keys(S.pyramid).map(Number));
   S.pyrWeek = saved >= 1 && saved <= 10 ? saved : latest;
@@ -110,7 +119,13 @@ function cacheMember(m) {
   } catch (e) { /* ignore */ }
 }
 const timers = {};
-function later(key, fn, ms = 600) { clearTimeout(timers[key]); timers[key] = setTimeout(() => fn().catch(e => toast(e.message)), ms); }
+function later(key, fn, ms = 600) {
+  clearTimeout(timers[key]);
+  timers[key] = setTimeout(() => {
+    delete timers[key];
+    fn().catch(e => toast(e.message)).finally(() => { if (live.pending) liveNotify(); });  // catch up on live changes held back while typing
+  }, ms);
+}
 async function refresh() { const y = window.scrollY; try { await loadAll(); } catch (e) { toast(e.message); } render(); window.scrollTo(0, y); }
 async function act(fn, okMsg) {
   try { await fn(); if (okMsg) toast(okMsg); } catch (e) { toast(e.message || 'Something went wrong'); }
@@ -182,7 +197,7 @@ function modal(html, onMount) {
   bg.addEventListener('click', e => { if (e.target === bg) closeModal(); });
   onMount && onMount(bg.firstElementChild);
 }
-function closeModal() { document.getElementById('modalRoot').innerHTML = ''; }
+function closeModal() { document.getElementById('modalRoot').innerHTML = ''; if (typeof live !== 'undefined' && live.pending) setTimeout(liveNotify, 60); }
 function confirmBox(title, body, okLabel, onOk, danger) {
   modal(`<h3>${title}</h3><p class="sub">${body}</p><div class="acts"><button class="btn-s btn-s--ghost" data-x>Cancel</button><button class="btn-s ${danger ? 'btn-s--danger' : ''}" data-ok>${okLabel}</button></div>`, m => {
     m.querySelector('[data-x]').onclick = closeModal;
@@ -300,6 +315,87 @@ function viewApply() {
   };
 }
 
+/* ---------- Live updates (Supabase Realtime) ----------
+   The Pledge Tasks page listens for changes to tasks, sign-ups/statuses and the current week.
+   When anyone changes them, every open copy of the page reloads that data within about a second.
+   Realtime applies the same Row Level Security, so only approved members get the notices.
+   If the live connection can't be made, the page checks for changes every 5 seconds instead. */
+const live = { ws: null, state: 'off', ref: 0, hb: null, poll: null, debounce: null, pending: false, tries: 0, started: false, tables: [], onChange: null, tokenSent: '' };
+function liveLabel() { return live.state === 'live' ? 'Live' : live.state === 'polling' ? 'Auto-refreshing' : 'Connecting…'; }
+function liveShowState() { const el = document.getElementById('liveDot'); if (el) { el.className = 'live-dot is-' + live.state; el.textContent = liveLabel(); } }
+function liveSend(msg) { if (live.ws && live.ws.readyState === 1) live.ws.send(JSON.stringify({ ...msg, ref: String(++live.ref) })); }
+function liveNotify() { clearTimeout(live.debounce); live.debounce = setTimeout(() => { if (live.onChange) live.onChange(); }, 300); }
+function livePoll() {
+  live.state = 'polling'; liveShowState();
+  if (!live.poll) live.poll = setInterval(() => { if (!document.hidden) liveNotify(); }, 5000);
+}
+async function liveStart(tables, onChange) {
+  live.tables = tables; live.onChange = onChange;
+  await freshToken();
+  if (!auth) return;
+  live.state = 'connecting'; liveShowState();
+  let ws;
+  try { ws = new WebSocket(SUPABASE_URL.replace(/^https:/, 'wss:') + '/realtime/v1/websocket?apikey=' + encodeURIComponent(SUPABASE_KEY) + '&vsn=1.0.0'); }
+  catch (e) { return livePoll(); }
+  live.ws = ws;
+  const joinRef = String(++live.ref), topic = 'realtime:pledge-tasks';
+  const giveUp = setTimeout(() => { if (live.state !== 'live') { try { ws.close(); } catch (e) { /* already closed */ } } }, 8000);
+  ws.onopen = () => {
+    live.tokenSent = auth ? auth.access_token : '';
+    ws.send(JSON.stringify({ topic, event: 'phx_join', ref: joinRef, join_ref: joinRef, payload: {
+      config: { broadcast: { self: false }, presence: { key: '' }, postgres_changes: tables.map(t => ({ event: '*', schema: 'public', table: t })) },
+      access_token: live.tokenSent } }));
+    live.hb = setInterval(async () => {
+      liveSend({ topic: 'phoenix', event: 'heartbeat', payload: {} });
+      await freshToken();   // keep the live connection signed in when the hourly token renews
+      if (auth && auth.access_token !== live.tokenSent) { live.tokenSent = auth.access_token; liveSend({ topic, event: 'access_token', payload: { access_token: live.tokenSent } }); }
+    }, 25000);
+  };
+  ws.onmessage = (m) => {
+    let msg; try { msg = JSON.parse(m.data); } catch (e) { return; }
+    if (msg.event === 'phx_reply' && msg.ref === joinRef) {
+      clearTimeout(giveUp);
+      if (msg.payload && msg.payload.status === 'ok') {
+        live.state = 'live'; live.tries = 0;
+        if (live.poll) { clearInterval(live.poll); live.poll = null; }
+        liveShowState(); liveNotify();   // pick up anything that changed while connecting
+      } else ws.close();
+    } else if (msg.event === 'postgres_changes') liveNotify();
+    else if (msg.event === 'phx_error' || msg.event === 'phx_close' || (msg.event === 'system' && msg.payload && msg.payload.status === 'error')) ws.close();
+  };
+  ws.onclose = () => {
+    clearInterval(live.hb); clearTimeout(giveUp);
+    if (live.ws !== ws) return;
+    live.ws = null;
+    livePoll();                                   // keep the page fresh meanwhile
+    if (live.tries < 5) { live.tries += 1; setTimeout(() => { if (!live.ws) liveStart(live.tables, live.onChange); }, 5000 * live.tries); }
+  };
+}
+// Don't redraw under someone who is typing or has a dialog open; catch up as soon as they finish
+function busyEditing() {
+  const a = document.activeElement, m = document.getElementById('modalRoot');
+  return (m && m.innerHTML !== '') || Object.keys(timers).length > 0 || (!!a && !!a.closest && !!a.closest('#pledgingApp') && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+}
+document.addEventListener('focusout', () => setTimeout(() => { if (live.pending && !busyEditing()) liveNotify(); }, 60));
+function taskSnapshot() {
+  const m = new Map();
+  S.tasks.forEach(t => Object.entries(t.assign).forEach(([w, list]) => list.forEach(a => m.set(`${t.id}|${w}|${a.pid}`, a.status))));
+  return m;
+}
+async function liveRefreshTasks() {
+  if (busyEditing()) { live.pending = true; return; }
+  live.pending = false;
+  const before = taskSnapshot();
+  try { await loadTasks(); } catch (e) { return; }
+  if (busyEditing()) { live.pending = true; return; }
+  const y = window.scrollY; render(); window.scrollTo(0, y);
+  // briefly highlight names that were just added or changed colour
+  document.querySelectorAll('#pledgingApp [data-cycle]').forEach(b => {
+    const chip = b.closest('.tchip'), status = (chip.className.match(/tchip--(red|yellow|green)/) || [])[1];
+    if (before.get(b.dataset.cycle) !== status) chip.classList.add('is-changed');
+  });
+}
+
 /* ---------- Pledging shell (left sidebar + content) ---------- */
 function shell(key, inner) {
   const u = me(), sec = SECTIONS.find(s => s.key === key);
@@ -326,6 +422,7 @@ function viewPledging(key, query) {
   const views = { coffee: secCoffee, tasks: secTasks, projects: secProjects, directory: secDirectory, flashcards: secFlashcards, pyramid: secPyramid };
   app.innerHTML = shell(key, views[key].html());
   views[key].bind(app);
+  if (key === 'tasks' && !live.started) { live.started = true; liveStart(['task_assignments', 'tasks', 'settings'], liveRefreshTasks); }
   if (key === 'directory' && query.get('edit') === 'me' && isPledge(me())) { history.replaceState(null, '', PAGE.directory); editProfile(me().id); }
 }
 
@@ -366,7 +463,7 @@ const secTasks = {
     const mine = isPledge(u) ? S.tasks.flatMap(t => Object.entries(t.assign).flatMap(([w, list]) => list.filter(a => a.pid === u.id).map(a => ({ t, w: +w, a })))) : [];
     return `
     <div class="pl-sec-head"><div><h3>Pledge Tasks</h3><p>Complete your weekly task by 3 p.m. Sunday, or be ready to perform in Chapter.</p></div>
-      <div class="tools">${nme ? `<label class="wk-pick">Current week <select id="taskWeek">${weeks.map(w => `<option ${w === S.taskWeek ? 'selected' : ''}>${w}</option>`).join('')}</select></label><button class="btn-s" id="addTask">+ Add task</button>` : `<span class="chip chip--dark">Current week: ${S.taskWeek}</span>`}</div></div>
+      <div class="tools"><span class="live-dot is-${live.state}" id="liveDot" role="status">${liveLabel()}</span>${nme ? `<label class="wk-pick">Current week <select id="taskWeek">${weeks.map(w => `<option ${w === S.taskWeek ? 'selected' : ''}>${w}</option>`).join('')}</select></label><button class="btn-s" id="addTask">+ Add task</button>` : `<span class="chip chip--dark">Current week: ${S.taskWeek}</span>`}</div></div>
     <div class="legend"><span class="tchip tchip--red">Incomplete</span><span class="tchip tchip--yellow">Turned in</span><span class="tchip tchip--green">Completed</span>
       <span class="legend-note">${nme ? 'Click a name to change its status. Use + to assign a pledge.' : isPledge(u) ? (signedUp ? 'Click your name to mark it turned in (or undo). Only NMEs can mark it completed.' : `Pick a task in the Week ${S.taskWeek} column to sign up.`) : 'View only for your role.'}</span></div>
     ${mine.length ? `<div class="my-tasks"><span class="ed-kicker">Your assignments</span>${mine.sort((x, y) => x.w - y.w).map(m => `<span class="my-task"><b>Wk ${m.w}</b>${esc(m.t.name)} <span class="tchip tchip--${m.a.status}">${STATUS[m.a.status]}</span></span>`).join('')}</div>` : ''}
